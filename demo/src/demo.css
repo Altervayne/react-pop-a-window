@@ -1,0 +1,250 @@
+* { box-sizing: border-box; }
+
+body {
+   margin: 0;
+   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.demo {
+   --demo-bg: #f4f5f7;
+   --demo-surface: #ffffff;
+   --demo-text: #1a1d21;
+   --demo-muted: #6b7280;
+   --demo-border: #e4e6ea;
+   --demo-accent: #f97316;
+
+   min-height: 100vh;
+   background: var(--demo-bg);
+   color: var(--demo-text);
+   transition: background 0.2s ease, color 0.2s ease;
+}
+
+.demo--dark {
+   --demo-bg: #15171a;
+   --demo-surface: #22262b;
+   --demo-text: #e6e8eb;
+   --demo-muted: #9aa0a6;
+   --demo-border: #31353b;
+}
+
+/* The window themes itself via the shipped `paw-dark` class (set on the document root, since windows
+   portal to <body>) - no manual --paw-* overrides needed here. */
+
+.demo-inner {
+   max-width: 900px;
+   margin: 0 auto;
+   padding: 48px 24px;
+}
+
+.demo-head {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 16px;
+   flex-wrap: wrap;
+   margin-bottom: 28px;
+}
+
+.demo-head h1 {
+   margin: 0;
+   font-size: 1.25rem;
+   font-weight: 650;
+   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.demo-actions {
+   display: flex;
+   gap: 8px;
+   flex-wrap: wrap;
+}
+
+.demo-toggle {
+   padding: 6px 12px;
+   font-size: 0.8125rem;
+   font-weight: 600;
+   color: var(--demo-text);
+   background: var(--demo-surface);
+   border: 1px solid var(--demo-border);
+   border-radius: 8px;
+   cursor: pointer;
+}
+
+.demo-toggle:hover { border-color: var(--demo-muted); }
+
+.demo-grid {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+   gap: 24px;
+   align-items: start;
+}
+
+@media (max-width: 720px) {
+   .demo-grid { grid-template-columns: 1fr; }
+}
+
+.demo-card {
+   padding: 20px;
+   background: var(--demo-surface);
+   border: 1px solid var(--demo-border);
+   border-radius: 14px;
+   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+}
+
+.demo-lead {
+   margin: 0 0 16px;
+   font-size: 0.8125rem;
+   line-height: 1.5;
+   color: var(--demo-muted);
+}
+
+.demo-controls {
+   display: flex;
+   gap: 8px;
+   flex-wrap: wrap;
+}
+
+.demo-open {
+   padding: 8px 14px;
+   font-size: 0.8125rem;
+   font-weight: 600;
+   color: #fff;
+   background: var(--demo-accent);
+   border: none;
+   border-radius: 8px;
+   cursor: pointer;
+}
+
+.demo-open:hover { filter: brightness(1.05); }
+
+/* Renders no box: the coordinator maps windows through it, and each window portals elsewhere. */
+.demo-window-mount { display: contents; }
+
+/* The header Pin control, small and unobtrusive next to the close button. */
+.demo-pin {
+   flex: 0 0 auto;
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   width: 1.6rem;
+   height: 1.6rem;
+   padding: 0;
+   border: none;
+   border-radius: 6px;
+   background: transparent;
+   color: inherit;
+   opacity: 0.7;
+   cursor: pointer;
+}
+
+.demo-pin:hover { opacity: 1; background: rgba(128, 128, 128, 0.14); }
+
+/* ---- Container stage ---- */
+
+/* The container-boundary clamp box. Explicit size + `overflow: hidden` so a window pushed to the edge
+   is visibly held inside. No internal scroll: a nonzero scrollTop would drift the absolute origin. */
+.demo-stage {
+   width: 600px;
+   max-width: 100%;
+   height: 420px;
+   border: 1px dashed var(--demo-border);
+   border-radius: 12px;
+   background: repeating-linear-gradient(45deg, transparent 0 10px, rgba(128, 128, 128, 0.04) 10px 20px);
+   overflow: hidden;
+}
+
+.demo-stage-controls {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   padding: 12px;
+}
+
+.demo-tag {
+   font-size: 0.625rem;
+   font-weight: 700;
+   letter-spacing: 0.08em;
+   color: var(--demo-muted);
+   border: 1px solid var(--demo-border);
+   border-radius: 999px;
+   padding: 2px 8px;
+}
+
+/* ---- Readout ---- */
+
+.demo-side {
+   display: flex;
+   flex-direction: column;
+   gap: 16px;
+}
+
+.demo-panel {
+   padding: 14px 16px;
+   background: var(--demo-surface);
+   border: 1px solid var(--demo-border);
+   border-radius: 12px;
+}
+
+.demo-panel h2 {
+   margin: 0 0 10px;
+   font-size: 0.6875rem;
+   font-weight: 700;
+   text-transform: uppercase;
+   letter-spacing: 0.06em;
+   color: var(--demo-muted);
+}
+
+.demo-readout {
+   display: grid;
+   grid-template-columns: auto 1fr;
+   gap: 4px 16px;
+   margin: 0;
+   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+   font-size: 0.8125rem;
+}
+
+.demo-readout dt { color: var(--demo-muted); }
+.demo-readout dd { margin: 0; text-align: right; }
+
+.demo-log {
+   list-style: none;
+   margin: 0;
+   padding: 0;
+   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+   font-size: 0.75rem;
+}
+
+.demo-log li { padding: 2px 0; border-top: 1px solid var(--demo-border); }
+.demo-log li:first-child { border-top: none; }
+.demo-log-empty { color: var(--demo-muted); }
+
+/* ---- Window body (inside the package-styled shell) ---- */
+
+.demo-window-body {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+   font-size: 0.8125rem;
+   line-height: 1.5;
+}
+
+.demo-window-body p { margin: 0; }
+
+.demo-field {
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+   font-size: 0.75rem;
+   font-weight: 600;
+}
+
+.demo-textarea {
+   width: 100%;
+   font: inherit;
+   font-weight: 400;
+   color: inherit;
+   background: transparent;
+   border: 1px solid rgba(128, 128, 128, 0.4);
+   border-radius: 6px;
+   padding: 6px 8px;
+   resize: vertical;
+}

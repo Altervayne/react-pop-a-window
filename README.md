@@ -1,0 +1,433 @@
+# react-pop-a-window
+
+**[▶ Try the live demo](https://altervayne.github.io/react-pop-a-window/)**
+
+Non-modal, draggable, resizable floating windows for React. A window hosts a
+tool's full UI - a graph editor, a symbol palette, a popped-out settings panel -
+while the surface behind it stays live. There is no backdrop, no outside-click
+close, and no focus trap: the page underneath keeps taking clicks, scrolls, and
+keystrokes the whole time a window is open. That non-modality is the point of
+the library, not a gap in it.
+
+Styling is fully self-contained through a single stylesheet driven by CSS custom
+properties, **no Tailwind, no CSS framework required**. Zero runtime
+dependencies; React and react-dom are the only peers. Drop it into any React app.
+
+## Features
+
+- **Non-modal by design**: no backdrop, no outside-click or scroll close, no
+  focus trap - the surface behind stays interactive
+- Draggable title bar and a bottom-right resize grip, both via Pointer Events
+  (pointer capture, not global listeners)
+- Viewport-clamped placement that survives a window resize
+- Escape-to-close, and focus save/restore with a tool-window opt-out
+  (`focusOnOpen={false}`)
+- Narrow-viewport sheet fallback: degrade to a near-full-screen sheet below a
+  breakpoint
+- A `headerActions` slot for custom title-bar controls (pin, maximize, a menu)
+- Persisted geometry through an `onGeometryCommit` callback
+- `dimmed` / `animateIn` controls for app-driven visual state
+- An optional open-window coordinator (single or multi mode)
+- An optional container-boundary layer (experimental) that confines windows to
+  an element instead of the viewport
+- `--paw-*` custom-property theming with a ready-made dark preset
+- Zero runtime dependencies, TypeScript types included
+
+## Install
+
+```bash
+npm install react-pop-a-window
+```
+
+`react` and `react-dom` (>=18) are peer dependencies. Import the one stylesheet
+once, anywhere in your app:
+
+```ts
+import 'react-pop-a-window/styles.css'
+```
+
+## Usage
+
+A minimal standalone window. The consumer owns the open/close lifecycle; the
+window is rendered only while open, and its initial position is derived from the
+button that opened it with `computeAnchoredPosition`.
+
+```tsx
+import { useState } from 'react'
+import { PopAWindow, computeAnchoredPosition } from 'react-pop-a-window'
+import 'react-pop-a-window/styles.css'
+
+const SIZE = { width: 460, height: 540 }
+
+function Example() {
+   const [open, setOpen] = useState(false)
+   const [position, setPosition] = useState({ top: 0, left: 0 })
+
+   function openWindow(event: React.MouseEvent<HTMLButtonElement>) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const viewport = { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight }
+      setPosition(computeAnchoredPosition(rect, SIZE, viewport))
+      setOpen(true)
+   }
+
+   return (
+      <>
+         <button type="button" onClick={openWindow}>Open window</button>
+
+         {open && (
+            <PopAWindow
+               title="Settings"
+               initialPosition={position}
+               initialSize={SIZE}
+               onClose={() => setOpen(false)}
+            >
+               <p>Anything can live in here. The page behind stays live.</p>
+            </PopAWindow>
+         )}
+      </>
+   )
+}
+```
+
+## The layered API
+
+The package is five pieces, each usable without the one above it.
+
+```
+PopAWindowProvider + usePopAWindow   (optional coordinator)   <- who is open
+  PopAWindowLayer                    (optional boundary)      <- where windows live / clamp
+    PopAWindow                       (the shell)              <- title bar / close / resize / sheet / focus
+      useDraggableWindow             (the engine)             <- the drag / resize / clamp physics
+  computeAnchoredPosition            (optional helper)        <- anchor-rect placement
+```
+
+- **`PopAWindow`** (the shell) and **`useDraggableWindow`** (the engine) work
+  standalone. The shell owns the chrome; the engine owns the physics. You need
+  nothing else to render a window.
+- **`computeAnchoredPosition`** is a pure placement helper - use it, or supply
+  your own position.
+- **`PopAWindowProvider` / `usePopAWindow`** coordinate which window(s) are open.
+  Optional; the shell never imports the coordinator.
+- **`PopAWindowLayer`** scopes windows to a container instead of the viewport.
+  Optional and experimental; absent it, windows clamp to the viewport.
+
+## `PopAWindow` props
+
+| Prop | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `title` | `string` | yes | - | Title-bar label and the window's accessible name. |
+| `onClose` | `() => void` | yes | - | Called by the close button and Escape. You decide what closing means. |
+| `children` | `ReactNode` | yes | - | The window body. |
+| `initialPosition` | `WindowPosition` | yes | - | Initial top/left, already clamped by the caller. |
+| `initialSize` | `WindowSize` | no | `{ width: 460, height: 540 }` | Initial size. |
+| `minSize` | `WindowSize` | no | `{ width: 320, height: 240 }` | Resize floor. |
+| `maxSize` | `WindowSize` | no | `{ width: 920, height: 860 }` | Resize ceiling. |
+| `margin` | `number` | no | `12` | Edge margin the window is kept inside of. |
+| `focusOnOpen` | `boolean` | no | `true` | Move focus into the window on open, restore it on close. `false` for a tool window that must leave an underlying field focused. |
+| `escapeCloses` | `boolean` | no | `true` | Whether Escape closes the window. |
+| `sheetFallback` | `boolean` | no | `true` | Degrade to a near-full-screen sheet below `sheetBreakpoint`. |
+| `sheetBreakpoint` | `number` | no | `640` | Viewport width below which the sheet kicks in. |
+| `onGeometryCommit` | `(geometry: WindowGeometry) => void` | no | - | Fires at each move/resize gesture end with the committed top/left/width/height. |
+| `icon` | `ReactNode` | no | - | Leading icon in the title bar. |
+| `headerActions` | `ReactNode` | no | - | Custom controls rendered between the title and the close button. |
+| `closeIcon` | `ReactNode` | no | built-in inline X | Overrides the close glyph. |
+| `closeLabel` | `string` | no | `'Close'` | Close button title / aria-label. |
+| `resizeLabel` | `string` | no | `'Resize'` | Resize grip aria-label. |
+| `bodyClassName` | `string` | no | `'paw-window-body'` | Class on the body wrapper. A scroll-owning body passes a bare variant. |
+| `animateIn` | `boolean` | no | `true` | Play the entrance animation on mount. |
+| `dimmed` | `boolean` | no | `false` | Dim the window as "in transit". |
+| `className` | `string` | no | - | Extra class on the window root. |
+| `style` | `React.CSSProperties` | no | - | Merged into the window's inline style, your values winning (e.g. a coordinator-fed `zIndex`). |
+| `stopContextMenuPropagation` | `boolean` | no | `false` | Stop a right-click from bubbling past the window root through the React tree (see below). |
+
+## Non-modal by design
+
+`PopAWindow` is not a dialog. There is no backdrop, it does not close on
+outside-click or scroll, and there is no focus trap. Only the close control and
+(when `escapeCloses` is on) the Escape key dismiss it. Everything behind the
+window stays fully interactive - clicks, drags, scrolls, and keystrokes all
+reach the surface underneath while the window is open. This is the defining
+property of the library. If you need a true modal (backdrop, focus trap, scroll
+lock), this is not the component for it.
+
+## Custom title-bar controls (`headerActions`) and the drag-isolation contract
+
+`headerActions` is an opaque region in the title bar, rendered between the title
+and the close button. The package renders whatever you pass - a pin, a maximize
+toggle, a menu, a status chip - and knows nothing about it.
+
+The title bar is the window's drag handle: a pointerdown on it starts a window
+move. An action element sits inside that handle, so the one thing an action must
+get right is drag isolation.
+
+- **An interactive control needs zero extra code.** The engine already bails out
+  of a window drag when the press lands on a `button`, `input`, `select`,
+  `textarea`, `a`, or `[role="button"]`. A `<button>` in `headerActions` clicks
+  normally and never drags the window. Do not add `stopPropagation` to a
+  button - it is unnecessary.
+- **A non-interactive custom drag handle must stop propagation.** If your action
+  is a bare `<div>` that runs its own pointer gesture (not one of the elements
+  above), call `event.stopPropagation()` on its `onPointerDown` so it runs its
+  own gesture instead of starting the window drag.
+
+The package deliberately does NOT auto-wrap header actions in a propagation
+stopper, because an action may itself be a drag handle that needs the raw
+pointer events.
+
+### Worked example: pin-to-repin
+
+A "pin" button that runs the app's own re-dock drag. It stops propagation so the
+title-bar drag never starts, dims the window while it is dragging, persists the
+window's placement through `onGeometryCommit`, and decides what closing means
+through `onClose`. The package knows none of this - it contributes a title-bar
+slot, a drag-isolation guarantee, a geometry callback, and a dim flag.
+
+```tsx
+function FloatingPanel({ panel, placement }) {
+   const dock = useDock()                       // app state, not the package's
+   const [dragging, setDragging] = useState(false)
+
+   const pin = (
+      <button
+         type="button"
+         aria-label="Re-dock panel"
+         onPointerDown={event => {
+            event.stopPropagation()              // own the pointer; no title-bar drag
+            setDragging(true)
+            dock.beginRepin(panel, event)        // app logic: hit-test dock zones, drop to re-dock
+         }}
+      >
+         <PinIcon />
+      </button>
+   )
+
+   return (
+      <PopAWindow
+         title={dock.titleOf(panel)}
+         initialPosition={placement.position}
+         initialSize={placement.size}
+         headerActions={pin}                                       // the app control, injected
+         dimmed={dragging}                                         // dim while re-pinning
+         animateIn={false}
+         focusOnOpen={false}
+         escapeCloses={false}
+         sheetFallback={false}
+         onGeometryCommit={geometry => dock.savePlacement(panel, geometry)}   // persist on move
+         onClose={() => dock.redock(panel)}                                   // app decides "close"
+      >
+         {dock.bodyOf(panel)}
+      </PopAWindow>
+   )
+}
+```
+
+### The generic seams
+
+App-specific window behavior is composed from callbacks and flags the package
+already exposes, none of which name any app concept. These are the supported way
+to build behavior on top of the shell:
+
+- `headerActions` - inject any control.
+- `onGeometryCommit(geometry)` - persist where a window lives.
+- `onClose()` - decide what closing means (re-dock, discard, remember).
+- `dimmed` / `animateIn` - drive the window's visual state during your own
+  gestures.
+- the optional coordinator - decide which window(s) are open.
+
+The package ships **no docking, pinning, or maximize primitives**. Those live in
+the consumer, built out of the seams above.
+
+## The coordinator (`PopAWindowProvider` / `usePopAWindow`)
+
+Optional. Wrap a subtree in `PopAWindowProvider` to track which window ids are
+open. It renders no windows and computes no z-index; the shell never imports it.
+
+```tsx
+import { PopAWindowProvider, usePopAWindow } from 'react-pop-a-window'
+```
+
+`mode` governs how `open` behaves:
+
+- **`'single'`** (default): one window open at a time. Opening an id replaces
+  any other.
+- **`'multi'`**: a front-to-back stack, front-most last.
+
+`usePopAWindow()` returns:
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `openIds` | `string[]` | Open ids, front-most last. |
+| `isOpen` | `(id: string) => boolean` | Whether an id is open. |
+| `open` | `(id: string) => void` | Single: replaces the open one. Multi: adds, or moves an open id to the front. |
+| `close` | `(id?: string) => void` | With an id, closes that one. Without, closes the front-most. |
+| `closeIfOpen` | `(id: string) => void` | Remove an id only if open - the unmount-safety guard a window calls on teardown. |
+| `focus?` | `(id: string) => void` | Bring an already-open id to the front. |
+| `topId?` | `string` | The front-most open id, or `undefined` when none is open. |
+
+**z-order lives in the consumer.** Derive a per-id z from `openIds.indexOf(id)`
+(or compare against `topId`) and feed it to the window through its `style` prop:
+
+```tsx
+const { openIds } = usePopAWindow()
+const zIndex = 9000 + openIds.indexOf(id)
+
+<PopAWindow style={{ zIndex }} /* ... */ />
+```
+
+`resetKey` (a `string | number`) closes the open window(s) when it changes -
+feed it a route or view key so switching views clears the windows. It uses the
+"adjust state during render when a prop changes" pattern (a previous-value state
+paired with a render-time set); that render-time reset is intentional and resets
+in the same commit with no extra render.
+
+## Placement (`computeAnchoredPosition`)
+
+A pure helper that derives a window's initial top/left from an anchor rectangle.
+
+```ts
+computeAnchoredPosition(
+   anchor: DOMRect,
+   size:   WindowSize,
+   bounds: Bounds,
+   opts?:  { gap?: number; margin?: number },
+): WindowPosition
+```
+
+It opens the window beside the anchor on the side with room, flips to the other
+side when the preferred one is cramped, centers a degenerate anchor (a zero-size
+rect, e.g. a ref that never measured), then clamps the result fully inside
+`bounds`. `gap` (the space between anchor and window) defaults to `16`; `margin`
+(the edge margin) defaults to `12`.
+
+**Coordinate-space contract:** the anchor and the bounds must share an origin.
+In the viewport, pass a viewport-coordinate rect (from `getBoundingClientRect()`)
+with viewport bounds
+(`{ top: 0, left: 0, width: innerWidth, height: innerHeight }`). Inside a
+container, translate the anchor into the container's own zero-origin box first,
+and pass the container's box as bounds.
+
+## The boundary layer (`PopAWindowLayer`)
+
+Optional. It answers where windows render and what they clamp against.
+
+```tsx
+import { PopAWindowLayer } from 'react-pop-a-window'
+```
+
+- **Viewport mode** (`boundary="viewport"`, the default) is a transparent
+  passthrough: windows portal to `<body>`, position `fixed`, and clamp to the
+  viewport - byte-for-byte the standalone default.
+- **Container mode** (`boundary="container"`) is **experimental**. The layer
+  renders a `position: relative` stage, portals windows into it
+  `position: absolute`, clamps them to the stage's padding box, and re-clamps
+  them when the stage resizes (a `ResizeObserver` drives the re-clamp). Windows
+  are confined to the element, not the whole screen. The sheet fallback is
+  disabled in container mode.
+
+```tsx
+<PopAWindowLayer boundary="container" style={{ width: 600, height: 400 }}>
+   {/* windows rendered in here are confined to the stage */}
+</PopAWindowLayer>
+```
+
+**v1 limit:** the container must NOT scroll internally. A nonzero `scrollTop`
+drifts the absolute origin the clamp assumes is zero.
+
+## Theming
+
+Import the one stylesheet (`import 'react-pop-a-window/styles.css'`). Every knob
+is a `--paw-*` custom property with a light-mode default. Override a token **on
+the window** (via `className` / `style`) **or on any ancestor** - both inherit
+correctly, because the stylesheet reads private `--paw-_*` aliases that each
+default to the matching public `--paw-*` token. You override the **public** token
+(e.g. `--paw-surface`); the alias picks it up.
+
+```tsx
+<PopAWindow style={{ ['--paw-accent']: '#3b82f6' }} /* ... */ />
+```
+
+Map your own design tokens onto the package's in one place, and light/dark falls
+out of your tokens for free:
+
+```css
+.paw-window {
+   --paw-surface: var(--my-raised);
+   --paw-border:  var(--my-border);
+   --paw-text:    var(--my-text);
+}
+```
+
+### Dark mode
+
+A ready-made dark preset ships as the `paw-dark` class - a token remap. Because
+the window portals to `<body>`, put `paw-dark` on an **ancestor of the portal
+target** (`html` / `body`, or a theme wrapper), not on the window itself. In
+container mode, put it on the stage or one of its ancestors.
+
+```html
+<body class="paw-dark">
+   <!-- windows portal here and pick up the dark tokens -->
+</body>
+```
+
+### Tokens
+
+| Token | Default | Purpose |
+| --- | --- | --- |
+| `--paw-surface` | `#fff` | Window and title-bar surface. |
+| `--paw-body-bg` | `#f7f7f8` | Body surface (kept distinct so the header does not blend). |
+| `--paw-border` | `#e2e2e2` | Borders and separators. |
+| `--paw-text` | `#1a1a1a` | Primary text. |
+| `--paw-muted` | `#6b7280` | Close glyph. |
+| `--paw-accent` | `#f97316` | Title-bar icon. |
+| `--paw-radius` | `12px` | Window corner radius. |
+| `--paw-radius-sm` | `6px` | Close button corner radius. |
+| `--paw-shadow` | `0 18px 48px rgba(0,0,0,.34)` | Drop shadow. |
+| `--paw-z` | `9000` | Base z-index. |
+| `--paw-font` | system sans stack | Title font. |
+| `--paw-animation` | `paw-window-in 130ms ease-out both` | Entrance animation (set `none` to suppress). |
+| `--paw-close-hover` | `rgba(0,0,0,.06)` | Close button hover background. |
+| `--paw-grip` | `var(--paw-border)` | Resize-grip hatch color. |
+| `--paw-dim-opacity` | `0.6` | Opacity when `dimmed`. |
+
+The entrance animation is also killed under
+`@media (prefers-reduced-motion: reduce)`; a consumer can still drive it through
+`--paw-animation`.
+
+**Body scroll note:** the base `.paw-window-body` uses
+`scrollbar-gutter: stable both-edges`, so a scrollbar appearing never shifts the
+content. Content that owns its own scroll should pass a custom `bodyClassName`
+and reset the gutter to `auto`.
+
+## `stopContextMenuPropagation`
+
+Off by default. A portaled window bubbles synthetic events up the **React** tree,
+not the DOM tree, so a right-click inside the window can reach a host's
+`onContextMenu` handler even though the window is a DOM child of `<body>`. A
+consumer that portals over its own right-click surface sets
+`stopContextMenuPropagation` to keep a document context menu from firing on top
+of the window.
+
+## The engine (`useDraggableWindow`)
+
+For a consumer building fully custom window chrome, the shell's underlying engine
+is exported directly.
+
+```ts
+import {
+   useDraggableWindow,
+   clampWindowPosition,
+   clampWindowSize,
+} from 'react-pop-a-window'
+```
+
+`useDraggableWindow` is the pure Pointer-Events drag/resize hook `PopAWindow` is
+built on: it takes `{ initialPosition, initialSize, minSize, maxSize, disabled,
+margin, getBounds? }` and returns `{ position, size, setPosition, titleBarProps,
+resizeHandleProps, isInteracting }`. `clampWindowPosition` and `clampWindowSize`
+are the pure clamp helpers, exported so you can compute placement or clamp
+geometry outside the hook.
+
+## License
+
+MIT
