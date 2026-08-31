@@ -118,7 +118,7 @@ export function PopAWindow({
    className, style, stopContextMenuPropagation = false,
    onClose, children,
 }: PopAWindowProps) {
-   const { getBounds, portalTarget, positionStrategy } = usePopAWindowLayer()
+   const { getBounds, portalTarget, positionStrategy, boundsVersion } = usePopAWindowLayer()
 
    // Narrow-viewport sheet fallback, tracked live so a resize across the breakpoint re-renders.
    const [isNarrow, setIsNarrow] = useState(() => window.innerWidth < sheetBreakpoint)
@@ -139,6 +139,7 @@ export function PopAWindow({
       disabled: isSheet,
       margin,
       getBounds,
+      boundsVersion,
    })
 
    const windowRef = useRef<HTMLDivElement>(null)

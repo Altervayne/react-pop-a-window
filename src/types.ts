@@ -44,4 +44,10 @@ export interface PopAWindowLayerContext {
    getBounds:        () => Bounds
    portalTarget:     HTMLElement
    positionStrategy: 'fixed' | 'absolute'
+   /**
+    * The container re-clamp signal: a container layer bumps it (via a ResizeObserver) so a window
+    * pulls back inside the resized box. A viewport layer omits it - those windows re-clamp on
+    * window.resize instead.
+    */
+   boundsVersion?: number
 }

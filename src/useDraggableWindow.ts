@@ -31,6 +31,11 @@ interface UseDraggableWindowOptions {
     * re-subscribed every render. Defaults to the viewport.
     */
    getBounds?: () => Bounds
+   /**
+    * The container re-clamp signal: when it changes, the stored position is re-clamped against the
+    * current bounds. Omit for viewport use, where window.resize drives the re-clamp.
+    */
+   boundsVersion?: number
 }
 
 interface UseDraggableWindowResult {
@@ -122,7 +127,7 @@ export const readViewportBounds = (): Bounds => ({ top: 0, left: 0, width: windo
  * shrinking box can never strand the window off-screen.
  */
 export function useDraggableWindow(options: UseDraggableWindowOptions): UseDraggableWindowResult {
-   const { initialPosition, initialSize, minSize, maxSize, disabled, margin, getBounds = readViewportBounds } = options
+   const { initialPosition, initialSize, minSize, maxSize, disabled, margin, getBounds = readViewportBounds, boundsVersion } = options
 
    const [position, setPosition] = useState<WindowPosition>(initialPosition)
    const [size,     setSize]     = useState<WindowSize>(initialSize)
@@ -143,6 +148,20 @@ export function useDraggableWindow(options: UseDraggableWindowOptions): UseDragg
       window.addEventListener('resize', handleResize)
       return () => window.removeEventListener('resize', handleResize)
    }, [margin, size, getBounds])
+
+   // Container re-clamp: when the surrounding container resizes it bumps `boundsVersion`, and the stored
+   // position is pulled back inside the (possibly smaller) box. Keyed on boundsVersion ONLY on purpose:
+   // size / margin / getBounds are read fresh here but are deliberately NOT deps, so a resize-drag (which
+   // streams size updates) never triggers this and jerks the window's top-left. window.resize is handled
+   // by the effect above; this covers a container that shrinks without a window resize.
+   useEffect(() => {
+      if (boundsVersion === undefined) return
+      // Synchronizing to an external size signal is the point here, so the set-state-in-effect guard
+      // does not apply; the guarded early-return keeps viewport-mode windows out of this entirely.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPosition(current => clampWindowPosition(current, size, getBounds(), margin))
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [boundsVersion])
 
    // ============
    //  Move drag
