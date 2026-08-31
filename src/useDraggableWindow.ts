@@ -110,7 +110,7 @@ export function clampWindowSize(
 // ########
 
 // Stable module-level default so the reference passed as `getBounds` does not change per render.
-const readViewportBounds = (): Bounds => ({ top: 0, left: 0, width: window.innerWidth, height: window.innerHeight })
+export const readViewportBounds = (): Bounds => ({ top: 0, left: 0, width: window.innerWidth, height: window.innerHeight })
 
 /**
  * Pointer-Events drag + resize for a floating window, no dependency. A move-drag records the
