@@ -1,6 +1,6 @@
 // -- Components --
 export { PopAWindow } from './PopAWindow'
-export { PopAWindowLayer } from './PopAWindowLayer'
+export { PopAWindowLayer, usePopAWindowBounds } from './PopAWindowLayer'
 
 // -- Coordinator --
 export { PopAWindowProvider, usePopAWindow } from './manager'
@@ -11,8 +11,11 @@ export { useDraggableWindow, clampWindowPosition, clampWindowSize } from './useD
 // -- Placement --
 export { computeAnchoredPosition } from './placement'
 
+// -- Corners --
+export { cornersOf } from './corners'
+
 // -- Types --
 export type { PopAWindowProps } from './PopAWindow'
 export type { PopAWindowLayerProps } from './PopAWindowLayer'
 export type { PopAWindowProviderProps, UsePopAWindow } from './manager'
-export type { WindowPosition, WindowSize, WindowGeometry, Bounds } from './types'
+export type { WindowPosition, WindowSize, WindowGeometry, WindowCorners, WindowCorner, Bounds } from './types'

@@ -1,6 +1,6 @@
 // -- Framework Imports --
-import { StrictMode, useCallback, useEffect, useState } from 'react'
-import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { StrictMode, useCallback, useEffect, useRef, useState } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 // -- Library Imports --
@@ -9,7 +9,9 @@ import {
    PopAWindowLayer,
    PopAWindowProvider,
    usePopAWindow,
+   usePopAWindowBounds,
    computeAnchoredPosition,
+   cornersOf,
 } from 'react-pop-a-window'
 import 'react-pop-a-window/styles.css'
 
@@ -17,7 +19,7 @@ import 'react-pop-a-window/styles.css'
 import './demo.css'
 
 // -- Type Imports --
-import type { WindowGeometry, WindowPosition, WindowSize } from 'react-pop-a-window'
+import type { Bounds, WindowCorners, WindowGeometry, WindowPosition, WindowSize } from 'react-pop-a-window'
 
 // #############
 // # CONSTANTS #
@@ -26,6 +28,9 @@ import type { WindowGeometry, WindowPosition, WindowSize } from 'react-pop-a-win
 // Shared body size, reused as the anchor size so the initial clamp matches the real window.
 const WINDOW_SIZE: WindowSize = { width: 380, height: 300 }
 const CONTAINER_SIZE: WindowSize = { width: 300, height: 200 }
+
+// Edge gap the windows are kept inside of; the maximize fill leaves the same gap on every side.
+const MARGIN = 12
 
 const COORDINATOR_WINDOWS = [
    { id: 'A', title: 'Window A' },
@@ -40,10 +45,16 @@ const WINDOW_ICON: ReactNode = (
    </svg>
 )
 
-const PIN_ICON: ReactNode = (
+const MAXIMIZE_ICON: ReactNode = (
    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 17v5" />
-      <path d="M5 12h14l-1.5-4.5V4h1a1 1 0 0 0 0-2H5.5a1 1 0 0 0 0 2h1v3.5z" />
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+   </svg>
+)
+
+const RESTORE_ICON: ReactNode = (
+   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
    </svg>
 )
 
@@ -54,10 +65,29 @@ const PIN_ICON: ReactNode = (
 // A committed rectangle tagged with the window it came from, for the readout.
 type TaggedGeometry = WindowGeometry & { id: string }
 
-// The event sinks a demo section reports into: a short log and the last committed geometry.
+// The four corners tagged with the window they belong to, for the live readout.
+type TaggedCorners = WindowCorners & { id: string }
+
+// The event sinks a demo section reports into: a short log, the last committed geometry, and the
+// live corners of whichever window is front-most.
 interface DemoSink {
-   pushLog: (entry: string) => void
+   pushLog:     (entry: string) => void
    setGeometry: (geometry: TaggedGeometry) => void
+   setCorners:  (corners: TaggedCorners | null) => void
+}
+
+// ###########
+// # HELPERS #
+// ###########
+
+// The rectangle that fills the bounds, holding MARGIN off every edge.
+function maximizedGeometry(bounds: Bounds, margin: number): WindowGeometry {
+   return {
+      top:    margin,
+      left:   margin,
+      width:  bounds.width - margin * 2,
+      height: bounds.height - margin * 2,
+   }
 }
 
 // #############
@@ -82,20 +112,18 @@ function WindowBody() {
    )
 }
 
-/** The header Pin control: a fake "in transit" toggle that dims the window while held. */
-function PinButton({ onPress, onRelease }: { onPress: (event: ReactPointerEvent<HTMLButtonElement>) => void; onRelease: () => void }) {
+/**
+ * The header Maximize control. Reads the live clamp box off the surrounding layer (viewport or stage,
+ * whichever this window sits in), so one button fills either boundary. The parent owns the geometry;
+ * this hands it the box and lets it save / restore.
+ */
+function MaximizeButton({ maximized, onToggle }: { maximized: boolean; onToggle: (bounds: Bounds) => void }) {
+   const bounds = usePopAWindowBounds()
+   const label = maximized ? 'Restore' : 'Maximize'
    return (
-      <button
-         type="button"
-         className="demo-pin"
-         aria-label="Pin"
-         title="Pin"
-         // Keep the press off the title bar so it never starts a drag.
-         onPointerDown={onPress}
-         onPointerUp={onRelease}
-         onClick={onRelease}
-      >
-         {PIN_ICON}
+      // A <button> already bails the title-bar drag, so no stopPropagation here.
+      <button type="button" className="demo-maximize" aria-label={label} title={label} onClick={() => onToggle(bounds)}>
+         {maximized ? RESTORE_ICON : MAXIMIZE_ICON}
       </button>
    )
 }
@@ -105,28 +133,52 @@ function PinButton({ onPress, onRelease }: { onPress: (event: ReactPointerEvent<
 // ####################
 
 /** Viewport windows driven by the coordinator: open A/B/C, stack them, raise on pointer-down. */
-function CoordinatorDemo({ pushLog, setGeometry }: DemoSink) {
+function CoordinatorDemo({ pushLog, setGeometry, setCorners }: DemoSink) {
    const paw = usePopAWindow()
 
-   // Per-id initial placement, captured from the trigger button when the window opens.
-   const [positions, setPositions] = useState<Record<string, WindowPosition>>({})
-   // Per-id "in transit" dim, driven by the Pin control.
-   const [dimmed, setDimmed] = useState<Record<string, boolean>>({})
+   // Per-id seed placement, captured from the trigger button when the window opens.
+   const [seeds, setSeeds] = useState<Record<string, WindowPosition>>({})
+   // Controlled per-id geometry: a gesture feeds onGeometryChange back here, so the window tracks it.
+   // Without this feedback a controlled window will not move - that is the point of the demonstration.
+   const [geo, setGeo] = useState<Record<string, WindowGeometry>>({})
+   // Per-id maximize flag, toggling the label and the click branch.
+   const [maximized, setMaximized] = useState<Record<string, boolean>>({})
+   // Pre-maximize geometry, saved before the fill so a second click restores it.
+   const saved = useRef<Record<string, WindowGeometry>>({})
+   // Live mirror of geo, read by the toggle without a stale closure.
+   const geoRef = useRef(geo)
+   geoRef.current = geo
 
    const openFrom = (id: string, event: ReactMouseEvent<HTMLButtonElement>) => {
       const rect = event.currentTarget.getBoundingClientRect()
       const bounds = { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight }
-      setPositions(current => ({ ...current, [id]: computeAnchoredPosition(rect, WINDOW_SIZE, bounds) }))
+      const position = computeAnchoredPosition(rect, WINDOW_SIZE, bounds)
+      setSeeds(current => ({ ...current, [id]: position }))
+      setGeo(current => ({ ...current, [id]: { ...position, ...WINDOW_SIZE } }))
+      setMaximized(current => ({ ...current, [id]: false }))
       paw.open(id)
       pushLog(`open ${id}`)
    }
 
-   const pressPin = (id: string, event: ReactPointerEvent<HTMLButtonElement>) => {
-      event.stopPropagation()
-      setDimmed(current => ({ ...current, [id]: true }))
-      pushLog(`pin ${id}`)
+   const toggleMax = (id: string, bounds: Bounds) => {
+      const willMax = !(maximized[id] ?? false)
+      if (willMax) {
+         saved.current[id] = geoRef.current[id]
+         setGeo(current => ({ ...current, [id]: maximizedGeometry(bounds, MARGIN) }))
+      } else {
+         setGeo(current => ({ ...current, [id]: saved.current[id] ?? current[id] }))
+      }
+      setMaximized(current => ({ ...current, [id]: willMax }))
+      pushLog(`${willMax ? 'maximize' : 'restore'} ${id}`)
    }
-   const releasePin = (id: string) => setDimmed(current => ({ ...current, [id]: false }))
+
+   // The front-most window feeds the live corners readout. Derive it from the controlled geometry, which
+   // onGeometryChange keeps current through a gesture, so the panel tracks the drag frame by frame.
+   useEffect(() => {
+      const top = paw.openIds[paw.openIds.length - 1]
+      const g = top ? geo[top] : undefined
+      setCorners(g ? { id: top, ...cornersOf(g) } : null)
+   }, [paw.openIds, geo, setCorners])
 
    return (
       <>
@@ -140,9 +192,9 @@ function CoordinatorDemo({ pushLog, setGeometry }: DemoSink) {
 
          {paw.openIds.map(id => {
             const config = COORDINATOR_WINDOWS.find(w => w.id === id)
-            const position = positions[id]
-            if (!config || !position) return null
-            const isDimmed = dimmed[id] ?? false
+            const seed = seeds[id]
+            const current = geo[id]
+            if (!config || !seed || !current) return null
             return (
                // A portaled window bubbles synthetic events up the React tree, not the DOM tree, so this
                // wrapper catches a pointer-down inside the window and raises it to the front.
@@ -150,16 +202,17 @@ function CoordinatorDemo({ pushLog, setGeometry }: DemoSink) {
                   <PopAWindow
                      title={config.title}
                      icon={WINDOW_ICON}
-                     initialPosition={position}
+                     initialPosition={seed}
                      initialSize={WINDOW_SIZE}
-                     dimmed={isDimmed}
-                     // A finished pop-in forwards-fills opacity:1 and would outrank the dim; drop it while dimmed.
-                     animateIn={!isDimmed}
+                     position={{ top: current.top, left: current.left }}
+                     size={{ width: current.width, height: current.height }}
+                     margin={MARGIN}
+                     onGeometryChange={g => setGeo(prev => ({ ...prev, [id]: g }))}
                      onGeometryCommit={geometry => setGeometry({ id, ...geometry })}
                      onClose={() => { paw.close(id); pushLog(`close ${id}`) }}
                      // Stack front-to-back off the coordinator's open order.
                      style={{ zIndex: 9000 + paw.openIds.indexOf(id) }}
-                     headerActions={<PinButton onPress={event => pressPin(id, event)} onRelease={() => releasePin(id)} />}
+                     headerActions={<MaximizeButton maximized={maximized[id] ?? false} onToggle={bounds => toggleMax(id, bounds)} />}
                   >
                      <WindowBody />
                   </PopAWindow>
@@ -175,10 +228,15 @@ function CoordinatorDemo({ pushLog, setGeometry }: DemoSink) {
 // ##################
 
 /** A single window confined to a bordered stage via the container-boundary layer. */
-function ContainerDemo({ pushLog, setGeometry }: DemoSink) {
+function ContainerDemo({ pushLog, setGeometry, setCorners }: DemoSink) {
    const [open, setOpen] = useState(false)
-   const [position, setPosition] = useState<WindowPosition | null>(null)
-   const [dimmed, setDimmed] = useState(false)
+   const [seed, setSeed] = useState<WindowPosition | null>(null)
+   // Controlled geometry, fed back by onGeometryChange exactly as the viewport windows are.
+   const [geo, setGeo] = useState<WindowGeometry | null>(null)
+   const [maximized, setMaximized] = useState(false)
+   const saved = useRef<WindowGeometry | null>(null)
+   const geoRef = useRef(geo)
+   geoRef.current = geo
 
    const openWindow = (event: ReactMouseEvent<HTMLButtonElement>) => {
       // The layer owns the clamp box; reach it through the button to measure the same node.
@@ -189,10 +247,30 @@ function ContainerDemo({ pushLog, setGeometry }: DemoSink) {
       // Translate the trigger into the stage's own zero-origin box before placing.
       const anchor = new DOMRect(button.left - stageRect.left, button.top - stageRect.top, button.width, button.height)
       const bounds = { top: 0, left: 0, width: stage.clientWidth, height: stage.clientHeight }
-      setPosition(computeAnchoredPosition(anchor, CONTAINER_SIZE, bounds))
+      const position = computeAnchoredPosition(anchor, CONTAINER_SIZE, bounds)
+      setSeed(position)
+      setGeo({ ...position, ...CONTAINER_SIZE })
+      setMaximized(false)
       setOpen(true)
       pushLog('open stage')
    }
+
+   const toggleMax = (bounds: Bounds) => {
+      if (!geoRef.current) return
+      if (!maximized) {
+         saved.current = geoRef.current
+         setGeo(maximizedGeometry(bounds, MARGIN))
+      } else {
+         setGeo(saved.current ?? geoRef.current)
+      }
+      setMaximized(v => !v)
+      pushLog(`${maximized ? 'restore' : 'maximize'} stage`)
+   }
+
+   // Feed the live corners readout off the controlled geometry, so the panel tracks the gesture.
+   useEffect(() => {
+      setCorners(open && geo ? { id: 'stage', ...cornersOf(geo) } : null)
+   }, [open, geo, setCorners])
 
    return (
       <PopAWindowLayer boundary="container" className="demo-stage">
@@ -200,28 +278,25 @@ function ContainerDemo({ pushLog, setGeometry }: DemoSink) {
             <span className="demo-tag">EXPERIMENTAL</span>
             <button type="button" className="demo-open" onClick={openWindow}>Open in box</button>
          </div>
-         {open && position && (
+         {open && seed && geo && (
             <div className="demo-window-mount">
                <PopAWindow
                   title="Contained"
                   icon={WINDOW_ICON}
-                  initialPosition={position}
+                  initialPosition={seed}
                   initialSize={CONTAINER_SIZE}
+                  position={{ top: geo.top, left: geo.left }}
+                  size={{ width: geo.width, height: geo.height }}
                   minSize={{ width: 200, height: 140 }}
+                  margin={MARGIN}
                   // The near-full-screen degrade only makes sense against the viewport; off inside a box.
                   sheetFallback={false}
-                  dimmed={dimmed}
-                  animateIn={!dimmed}
                   // Per-window token override: tint this one's accent to show restyling through the public tokens.
                   style={{ '--paw-accent': '#3b82f6' } as CSSProperties}
+                  onGeometryChange={g => setGeo(g)}
                   onGeometryCommit={geometry => setGeometry({ id: 'stage', ...geometry })}
                   onClose={() => { setOpen(false); pushLog('close stage') }}
-                  headerActions={
-                     <PinButton
-                        onPress={event => { event.stopPropagation(); setDimmed(true); pushLog('pin stage') }}
-                        onRelease={() => setDimmed(false)}
-                     />
-                  }
+                  headerActions={<MaximizeButton maximized={maximized} onToggle={toggleMax} />}
                >
                   <WindowBody />
                </PopAWindow>
@@ -240,6 +315,7 @@ function App() {
    const [mode, setMode] = useState<'single' | 'multi'>('multi')
    const [boundary, setBoundary] = useState<'viewport' | 'container'>('viewport')
    const [geometry, setGeometry] = useState<TaggedGeometry | null>(null)
+   const [corners, setCorners] = useState<TaggedCorners | null>(null)
    const [log, setLog] = useState<string[]>([])
 
    const pushLog = useCallback((entry: string) => {
@@ -276,15 +352,15 @@ function App() {
                <section className="demo-card">
                   {boundary === 'viewport' ? (
                      <>
-                        <p className="demo-lead">Coordinator windows, clamped to the viewport. Mode governs single vs stacked; a pointer-down raises a window.</p>
+                        <p className="demo-lead">Coordinator windows, clamped to the viewport. Mode governs single vs stacked; a pointer-down raises a window. Maximize fills the viewport; drag to feed the controlled geometry back.</p>
                         <PopAWindowProvider mode={mode} resetKey={mode}>
-                           <CoordinatorDemo pushLog={pushLog} setGeometry={setGeometry} />
+                           <CoordinatorDemo pushLog={pushLog} setGeometry={setGeometry} setCorners={setCorners} />
                         </PopAWindowProvider>
                      </>
                   ) : (
                      <>
-                        <p className="demo-lead">A window confined to a bordered stage, re-clamped when the box resizes.</p>
-                        <ContainerDemo pushLog={pushLog} setGeometry={setGeometry} />
+                        <p className="demo-lead">A window confined to a bordered stage, re-clamped when the box resizes. Maximize fills the stage, not the viewport.</p>
+                        <ContainerDemo pushLog={pushLog} setGeometry={setGeometry} setCorners={setCorners} />
                      </>
                   )}
                </section>
@@ -299,6 +375,21 @@ function App() {
                         <dt>width</dt><dd>{geometry ? Math.round(geometry.width) : '-'}</dd>
                         <dt>height</dt><dd>{geometry ? Math.round(geometry.height) : '-'}</dd>
                      </dl>
+                  </div>
+                  <div className="demo-panel">
+                     <h2>Live corners</h2>
+                     <p className="demo-live-note">Front window, tracked through the whole drag / resize.</p>
+                     {corners ? (
+                        <dl className="demo-readout">
+                           <dt>window</dt><dd>{corners.id}</dd>
+                           <dt>top-left</dt><dd>{Math.round(corners.topLeft.x)}, {Math.round(corners.topLeft.y)}</dd>
+                           <dt>top-right</dt><dd>{Math.round(corners.topRight.x)}, {Math.round(corners.topRight.y)}</dd>
+                           <dt>bottom-left</dt><dd>{Math.round(corners.bottomLeft.x)}, {Math.round(corners.bottomLeft.y)}</dd>
+                           <dt>bottom-right</dt><dd>{Math.round(corners.bottomRight.x)}, {Math.round(corners.bottomRight.y)}</dd>
+                        </dl>
+                     ) : (
+                        <p className="demo-empty">Open a window.</p>
+                     )}
                   </div>
                   <div className="demo-panel">
                      <h2>Log</h2>

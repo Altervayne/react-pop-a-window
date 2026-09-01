@@ -23,6 +23,20 @@ export interface WindowGeometry {
    height: number
 }
 
+/** One corner point, in the geometry's own coordinate space. */
+export interface WindowCorner {
+   x: number
+   y: number
+}
+
+/** The four corners of a placed rectangle, each in the geometry's own coordinate space. */
+export interface WindowCorners {
+   topLeft:     WindowCorner
+   topRight:    WindowCorner
+   bottomLeft:  WindowCorner
+   bottomRight: WindowCorner
+}
+
 /**
  * The box a window is kept inside of. top/left is the coordinate origin the window is placed
  * within: 0/0 for the viewport, and 0/0 for a container's own absolute box. The clamp math reads

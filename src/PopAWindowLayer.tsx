@@ -44,6 +44,15 @@ export function usePopAWindowLayer(): PopAWindowLayerContext {
    return { getBounds: readViewportBounds, portalTarget: document.body, positionStrategy: 'fixed' }
 }
 
+/**
+ * The box the surrounding layer clamps to right now: the viewport inner size (no provider) or the
+ * container stage's client box. A render-time snapshot - the box a consumer maximizes to. Mode-agnostic,
+ * so a container Maximize reads the same box the engine clamps against without touching the layer internals.
+ */
+export function usePopAWindowBounds(): Bounds {
+   return usePopAWindowLayer().getBounds()
+}
+
 // #############
 // # COMPONENT #
 // #############

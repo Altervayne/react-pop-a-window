@@ -26,6 +26,8 @@ dependencies; React and react-dom are the only peers. Drop it into any React app
   breakpoint
 - A `headerActions` slot for custom title-bar controls (pin, maximize, a menu)
 - Persisted geometry through an `onGeometryCommit` callback
+- Optionally controlled position and size (per axis), with a live
+  `onGeometryChange` readout of the current geometry and its four corners
 - `dimmed` / `animateIn` controls for app-driven visual state
 - An optional open-window coordinator (single or multi mode)
 - An optional container-boundary layer (experimental) that confines windows to
@@ -120,6 +122,8 @@ PopAWindowProvider + usePopAWindow   (optional coordinator)   <- who is open
 | `children` | `ReactNode` | yes | - | The window body. |
 | `initialPosition` | `WindowPosition` | yes | - | Initial top/left, already clamped by the caller. |
 | `initialSize` | `WindowSize` | no | `{ width: 460, height: 540 }` | Initial size. |
+| `position` | `WindowPosition` | no | - | Controlled top/left, mirroring `initialPosition`. When set, the prop is the source of truth for position; feed it back from `onGeometryChange`. |
+| `size` | `WindowSize` | no | - | Controlled width/height, mirroring `initialSize`. When set, the prop is the source of truth for size; feed it back from `onGeometryChange`. |
 | `minSize` | `WindowSize` | no | `{ width: 320, height: 240 }` | Resize floor. |
 | `maxSize` | `WindowSize` | no | `{ width: 920, height: 860 }` | Resize ceiling. |
 | `margin` | `number` | no | `12` | Edge margin the window is kept inside of. |
@@ -127,7 +131,8 @@ PopAWindowProvider + usePopAWindow   (optional coordinator)   <- who is open
 | `escapeCloses` | `boolean` | no | `true` | Whether Escape closes the window. |
 | `sheetFallback` | `boolean` | no | `true` | Degrade to a near-full-screen sheet below `sheetBreakpoint`. |
 | `sheetBreakpoint` | `number` | no | `640` | Viewport width below which the sheet kicks in. |
-| `onGeometryCommit` | `(geometry: WindowGeometry) => void` | no | - | Fires at each move/resize gesture end with the committed top/left/width/height. |
+| `onGeometryChange` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires live on every move/resize tick, on `setPosition`, and on each re-clamp, with the current geometry and its four corners. The controlled-feedback channel and a live readout; fires in controlled and uncontrolled mode. |
+| `onGeometryCommit` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires at each move/resize gesture end (and once on mount) with the committed geometry and its four corners. |
 | `icon` | `ReactNode` | no | - | Leading icon in the title bar. |
 | `headerActions` | `ReactNode` | no | - | Custom controls rendered between the title and the close button. |
 | `closeIcon` | `ReactNode` | no | built-in inline X | Overrides the close glyph. |
@@ -333,6 +338,124 @@ import { PopAWindowLayer } from 'react-pop-a-window'
 **v1 limit:** the container must NOT scroll internally. A nonzero `scrollTop`
 drifts the absolute origin the clamp assumes is zero.
 
+## Controlled geometry
+
+`PopAWindow` mirrors React's `defaultValue` / `value` duality, per axis.
+`initialPosition` and `initialSize` are the seeds: pass them and the window owns
+its own position and size in internal state, reporting rest points through
+`onGeometryCommit`. That is the uncontrolled default, and it is all most windows
+need.
+
+Pass `position` and/or `size` to take control of that axis. A controlled axis
+reads its value from the prop, not from internal state, so the consumer becomes
+the source of truth and must feed the value back: wire `onGeometryChange` (which
+fires live on every move/resize tick) into the state the prop reads from, or a
+drag moves nothing. Position and size are controlled independently - control
+one, the other, or both. The internal state stays live underneath a controlled
+axis, so dropping the prop resumes from the last value.
+
+`onGeometryChange(geometry, corners)` fires in both modes. In controlled mode it
+is the feedback channel; in either mode it is a live readout of the window's
+geometry and corners for a consumer's own calculations.
+
+### Maximize / restore
+
+The payoff. A component holds the geometry in state, controls both `position`
+and `size`, and wires `onGeometryChange` back into that state so dragging and
+resizing work. A Maximize button in `headerActions` reads
+`usePopAWindowBounds()` - the box the surrounding layer clamps to right now -
+saves the pre-maximize geometry, and sets the geometry to that box minus a
+margin. Restore puts the saved geometry back.
+
+```tsx
+import { useState } from 'react'
+import { PopAWindow, usePopAWindowBounds } from 'react-pop-a-window'
+import type { WindowGeometry } from 'react-pop-a-window'
+
+const MARGIN = 12
+
+function MaximizableWindow({ onClose }: { onClose: () => void }) {
+   const [geometry, setGeometry] = useState<WindowGeometry>({
+      top: 80, left: 80, width: 460, height: 540,
+   })
+   // The geometry saved before maximizing, restored on un-maximize.
+   const [restore, setRestore] = useState<WindowGeometry | null>(null)
+
+   const bounds = usePopAWindowBounds()   // read at render, current at click time
+
+   function toggleMaximize() {
+      if (restore) {
+         setGeometry(restore)             // un-maximize: put the saved geometry back
+         setRestore(null)
+         return
+      }
+      setRestore(geometry)               // save BEFORE overwriting
+      setGeometry({
+         top:    MARGIN,
+         left:   MARGIN,
+         width:  bounds.width  - MARGIN * 2,
+         height: bounds.height - MARGIN * 2,
+      })
+   }
+
+   const maximize = (
+      <button type="button" aria-label="Maximize" onClick={toggleMaximize}>
+         {restore ? 'Restore' : 'Maximize'}
+      </button>
+   )
+
+   return (
+      <PopAWindow
+         title="Editor"
+         initialPosition={{ top: geometry.top, left: geometry.left }}
+         initialSize={{ width: geometry.width, height: geometry.height }}
+         position={{ top: geometry.top, left: geometry.left }}   // controlled
+         size={{ width: geometry.width, height: geometry.height }} // controlled
+         onGeometryChange={next => setGeometry(next)}              // feed the props back
+         headerActions={maximize}
+         onClose={onClose}
+      >
+         <p>Drag, resize, or maximize. State lives in the consumer.</p>
+      </PopAWindow>
+   )
+}
+```
+
+Two things to get right:
+
+- **Save the pre-maximize geometry before overwriting it.** Capture the current
+  geometry into a restore slot first, then set the maximized geometry - otherwise
+  there is nothing to restore to.
+- **Read the bounds at maximize time.** `usePopAWindowBounds()` is a render-time
+  snapshot, so a value read on click reflects the current viewport or stage size.
+  Reading it inside the handler (as above) keeps the maximized box matched to a
+  viewport that may have resized since mount.
+
+### Corners and live geometry
+
+Three pieces cover reading a window's live geometry:
+
+- `onGeometryChange(geometry, corners)` - the live per-tick readout described
+  above; also carries the four corners so a consumer never recomputes them.
+- `cornersOf(geometry)` - a pure exported helper returning the four corners of
+  any geometry, each `{ x, y }` in the geometry's own coordinate space (viewport
+  coordinates for a viewport window, the container's zero-origin box for a
+  container window).
+- `usePopAWindowBounds()` - the current clamp box (viewport inner size, or the
+  container stage's client box), mode-agnostic. The box a window maximizes to.
+
+```ts
+import { cornersOf } from 'react-pop-a-window'
+
+const { topLeft, topRight, bottomLeft, bottomRight } = cornersOf({
+   top: 80, left: 80, width: 460, height: 540,
+})
+// bottomRight -> { x: 540, y: 620 }
+```
+
+`WindowCorners` is `{ topLeft, topRight, bottomLeft, bottomRight }`, each a
+`WindowCorner` of `{ x, y }`.
+
 ## Theming
 
 Import the one stylesheet (`import 'react-pop-a-window/styles.css'`). Every knob
@@ -422,11 +545,14 @@ import {
 ```
 
 `useDraggableWindow` is the pure Pointer-Events drag/resize hook `PopAWindow` is
-built on: it takes `{ initialPosition, initialSize, minSize, maxSize, disabled,
-margin, getBounds? }` and returns `{ position, size, setPosition, titleBarProps,
-resizeHandleProps, isInteracting }`. `clampWindowPosition` and `clampWindowSize`
-are the pure clamp helpers, exported so you can compute placement or clamp
-geometry outside the hook.
+built on: it takes `{ initialPosition, initialSize, position?, size?,
+onGeometryChange?, minSize, maxSize, disabled, margin, getBounds? }` and returns
+`{ position, size, setPosition, titleBarProps, resizeHandleProps,
+isInteracting }`. It carries the same controlled capability as the shell:
+`position` / `size` take control of an axis and `onGeometryChange` is the live
+feedback channel. `clampWindowPosition` and `clampWindowSize` are the pure clamp
+helpers, exported so you can compute placement or clamp geometry outside the
+hook.
 
 ## License
 

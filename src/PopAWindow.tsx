@@ -15,8 +15,11 @@ import { createPortal } from 'react-dom'
 import { useDraggableWindow } from './useDraggableWindow'
 import { usePopAWindowLayer } from './PopAWindowLayer'
 
+// -- Corner Imports --
+import { cornersOf } from './corners'
+
 // -- Type Imports --
-import type { WindowPosition, WindowSize, WindowGeometry } from './types'
+import type { WindowPosition, WindowSize, WindowGeometry, WindowCorners } from './types'
 
 // #########
 // # TYPES #
@@ -31,6 +34,12 @@ export interface PopAWindowProps {
    initialPosition: WindowPosition
    /** Initial width/height. */
    initialSize?: WindowSize
+   /** Controlled top/left, mirroring `initialPosition`. When set, the prop drives placement (e.g. maximize). */
+   position?: WindowPosition
+   /** Controlled width/height, mirroring `initialSize`. When set, the prop drives sizing (e.g. maximize). */
+   size?: WindowSize
+   /** Fires live during a move / resize gesture (and on each re-clamp), with the current geometry + corners. */
+   onGeometryChange?: (geometry: WindowGeometry, corners: WindowCorners) => void
    /** Resize floor / ceiling. */
    minSize?: WindowSize
    maxSize?: WindowSize
@@ -52,8 +61,8 @@ export interface PopAWindowProps {
    sheetFallback?: boolean
    /** Viewport width below which the sheet fallback kicks in. */
    sheetBreakpoint?: number
-   /** Called when a move / resize gesture ends, with the committed geometry, for callers that persist it. */
-   onGeometryCommit?: (geometry: WindowGeometry) => void
+   /** Called when a move / resize gesture ends, with the committed geometry + corners, for callers that persist it. */
+   onGeometryCommit?: (geometry: WindowGeometry, corners: WindowCorners) => void
    /** Overrides the close glyph. Defaults to a built-in inline X. */
    closeIcon?: ReactNode
    /** Overrides the close button's title / aria-label. */
@@ -104,7 +113,7 @@ const DEFAULT_CLOSE_ICON: ReactNode = (
  * drag / resize engine, and renders the title bar, body, and resize grip. Non-modal: no focus trap.
  */
 export function PopAWindow({
-   title, icon, initialPosition,
+   title, icon, initialPosition, position, size, onGeometryChange,
    initialSize = { width: 460, height: 540 },
    minSize = { width: 320, height: 240 },
    maxSize = { width: 920, height: 860 },
@@ -134,6 +143,9 @@ export function PopAWindow({
    const drag = useDraggableWindow({
       initialPosition,
       initialSize,
+      position,
+      size,
+      onGeometryChange,
       minSize,
       maxSize,
       disabled: isSheet,
@@ -173,7 +185,8 @@ export function PopAWindow({
    // `isInteracting` keeps this to gesture-end transitions; the fresh position / size are read then.
    useEffect(() => {
       if (!onGeometryCommit || drag.isInteracting) return
-      onGeometryCommit({ top: drag.position.top, left: drag.position.left, width: drag.size.width, height: drag.size.height })
+      const geometry: WindowGeometry = { top: drag.position.top, left: drag.position.left, width: drag.size.width, height: drag.size.height }
+      onGeometryCommit(geometry, cornersOf(geometry))
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [drag.isInteracting])
 

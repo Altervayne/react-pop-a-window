@@ -119,8 +119,8 @@ body {
 /* Renders no box: the coordinator maps windows through it, and each window portals elsewhere. */
 .demo-window-mount { display: contents; }
 
-/* The header Pin control, small and unobtrusive next to the close button. */
-.demo-pin {
+/* The header Maximize control, small and unobtrusive next to the close button. */
+.demo-maximize {
    flex: 0 0 auto;
    display: inline-flex;
    align-items: center;
@@ -136,7 +136,7 @@ body {
    cursor: pointer;
 }
 
-.demo-pin:hover { opacity: 1; background: rgba(128, 128, 128, 0.14); }
+.demo-maximize:hover { opacity: 1; background: rgba(128, 128, 128, 0.14); }
 
 /* ---- Container stage ---- */
 
@@ -204,6 +204,20 @@ body {
 
 .demo-readout dt { color: var(--demo-muted); }
 .demo-readout dd { margin: 0; text-align: right; }
+
+/* Caption on the live-corners panel, signalling it moves unlike the at-rest commit readout. */
+.demo-live-note {
+   margin: -4px 0 10px;
+   font-size: 0.6875rem;
+   line-height: 1.4;
+   color: var(--demo-muted);
+}
+
+.demo-empty {
+   margin: 0;
+   font-size: 0.75rem;
+   color: var(--demo-muted);
+}
 
 .demo-log {
    list-style: none;
