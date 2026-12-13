@@ -60,6 +60,90 @@ describe('PopAWindowProvider single mode', () => {
    })
 })
 
+describe('PopAWindowProvider live behavior', () => {
+   it('a mode change from multi to single applies to the next open', () => {
+      const { rerender } = mount({ mode: 'multi' })
+      act(() => latest.open('a'))
+      act(() => latest.open('b'))
+      expect(latest.openIds).toEqual(['a', 'b'])
+      rerender(
+         <PopAWindowProvider mode="single">
+            <Probe />
+         </PopAWindowProvider>,
+      )
+      act(() => latest.open('c'))
+      expect(latest.openIds).toEqual(['c'])
+   })
+
+   it('a child that opens in an effect stays open across a resetKey change', () => {
+      function Opener({ trigger }: { trigger: string }) {
+         const { open } = usePopAWindow()
+         useEffect(() => {
+            open('a')
+            // Re-run only when the trigger changes; `open` is a fresh function every render.
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+         }, [trigger])
+         return null
+      }
+      function tree(key: string) {
+         return (
+            <PopAWindowProvider resetKey={key}>
+               <Probe />
+               <Opener trigger={key} />
+            </PopAWindowProvider>
+         )
+      }
+      const { rerender } = render(tree('one'))
+      expect(latest.openIds).toEqual(['a'])
+      rerender(tree('two'))
+      expect(latest.openIds).toEqual(['a'])
+   })
+
+   it('closeIfOpen of an absent id causes no extra provider render', () => {
+      let renders = 0
+      function CountingProbe() {
+         const value = usePopAWindow()
+         renders++
+         useEffect(() => { latest = value }, [value])
+         return null
+      }
+      render(
+         <PopAWindowProvider>
+            <CountingProbe />
+         </PopAWindowProvider>,
+      )
+      act(() => latest.open('a'))
+      const before = renders
+      act(() => latest.closeIfOpen('missing'))
+      expect(renders).toBe(before)
+      expect(latest.openIds).toEqual(['a'])
+   })
+
+   it('close on an empty stack is a no-op', () => {
+      mount({ mode: 'multi' })
+      act(() => latest.close())
+      expect(latest.openIds).toEqual([])
+      expect(latest.topId).toBeUndefined()
+   })
+})
+
+describe('usePopAWindow outside a provider', () => {
+   it('returns an inert value whose calls do not throw', () => {
+      render(<Probe />)
+      expect(latest.openIds).toEqual([])
+      expect(latest.topId).toBeUndefined()
+      expect(latest.isOpen('a')).toBe(false)
+      expect(() => {
+         latest.open('a')
+         latest.close()
+         latest.close('a')
+         latest.closeIfOpen('a')
+         latest.focus?.('a')
+      }).not.toThrow()
+      expect(latest.openIds).toEqual([])
+   })
+})
+
 describe('PopAWindowProvider multi mode', () => {
    it('open appends, keeping a front-to-back stack', () => {
       mount({ mode: 'multi' })
