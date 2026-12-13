@@ -3,7 +3,7 @@ export { PopAWindow } from './PopAWindow'
 export { PopAWindowLayer, usePopAWindowBounds } from './PopAWindowLayer'
 
 // -- Coordinator --
-export { PopAWindowProvider, usePopAWindow } from './manager'
+export { PopAWindowProvider, usePopAWindow, usePopAWindowActivation } from './manager'
 
 // -- Engine --
 export { useDraggableWindow, clampWindowPosition, clampWindowSize } from './useDraggableWindow'

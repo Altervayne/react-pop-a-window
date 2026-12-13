@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 // -- React Imports --
-import { createRef } from 'react'
+import { StrictMode, createRef } from 'react'
 
 // -- Test Imports --
 import { describe, it, expect, vi, afterEach } from 'vitest'
@@ -28,7 +28,7 @@ describe('PopAWindow Escape', () => {
       expect(defaultPrevented).toBe(true)
    })
 
-   it('closes every open window with one press', () => {
+   it('closes only the window the key lands in', () => {
       const closeA = vi.fn()
       const closeB = vi.fn()
       render(
@@ -37,9 +37,76 @@ describe('PopAWindow Escape', () => {
             <PopAWindow title="B" initialPosition={{ top: 0, left: 0 }} onClose={closeB}>b</PopAWindow>
          </>,
       )
-      pressEscape()
+      fireEvent.keyDown(screen.getByRole('dialog', { name: 'B' }), { key: 'Escape' })
+      expect(closeA).not.toHaveBeenCalled()
+      expect(closeB).toHaveBeenCalledTimes(1)
+   })
+
+   it('closes the last-activated window when focus is on the body', () => {
+      const closeA = vi.fn()
+      const closeB = vi.fn()
+      render(
+         <>
+            <PopAWindow title="A" initialPosition={{ top: 0, left: 0 }} onClose={closeA}>a</PopAWindow>
+            <PopAWindow title="B" initialPosition={{ top: 0, left: 0 }} onClose={closeB}>b</PopAWindow>
+         </>,
+      )
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'A' }))
+      ;(document.activeElement as HTMLElement).blur()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(closeA).toHaveBeenCalledTimes(1)
+      expect(closeB).not.toHaveBeenCalled()
+   })
+
+   it("closes an 'always' window alongside the focused one", () => {
+      const closeA = vi.fn()
+      const closeB = vi.fn()
+      render(
+         <>
+            <PopAWindow title="A" initialPosition={{ top: 0, left: 0 }} escapeCloses="always" onClose={closeA}>a</PopAWindow>
+            <PopAWindow title="B" initialPosition={{ top: 0, left: 0 }} onClose={closeB}>b</PopAWindow>
+         </>,
+      )
+      fireEvent.keyDown(screen.getByRole('dialog', { name: 'B' }), { key: 'Escape' })
       expect(closeA).toHaveBeenCalledTimes(1)
       expect(closeB).toHaveBeenCalledTimes(1)
+   })
+
+   it('does not close when an inner handler already prevented the default', () => {
+      const onClose = vi.fn()
+      render(
+         <PopAWindow
+            title="A"
+            initialPosition={{ top: 0, left: 0 }}
+            rootProps={{ onKeyDown: event => event.preventDefault() }}
+            onClose={onClose}
+         >
+            body
+         </PopAWindow>,
+      )
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+      expect(onClose).not.toHaveBeenCalled()
+   })
+
+   it('reads the latest onClose without re-registering', () => {
+      const first = vi.fn()
+      const second = vi.fn()
+      const { rerender } = render(<PopAWindow title="A" initialPosition={{ top: 0, left: 0 }} onClose={first}>body</PopAWindow>)
+      rerender(<PopAWindow title="A" initialPosition={{ top: 0, left: 0 }} onClose={second}>body</PopAWindow>)
+      pressEscape()
+      expect(first).not.toHaveBeenCalled()
+      expect(second).toHaveBeenCalledTimes(1)
+   })
+
+   it('still closes a lone window under StrictMode', () => {
+      const onClose = vi.fn()
+      render(
+         <StrictMode>
+            <PopAWindow title="A" initialPosition={{ top: 0, left: 0 }} onClose={onClose}>body</PopAWindow>
+         </StrictMode>,
+      )
+      pressEscape()
+      expect(onClose).toHaveBeenCalledTimes(1)
    })
 
    it('ignores Escape when escapeCloses is false', () => {
@@ -207,5 +274,43 @@ describe('PopAWindow context menu', () => {
       renderUnderParent(false, onParentContextMenu)
       fireEvent.contextMenu(screen.getByRole('dialog'))
       expect(onParentContextMenu).toHaveBeenCalledTimes(1)
+   })
+})
+
+describe('PopAWindow activation', () => {
+   const base = { initialPosition: { top: 0, left: 0 }, onClose: () => {}, focusOnOpen: false }
+
+   it('fires onActivate on a pointerdown inside the window', () => {
+      const onActivate = vi.fn()
+      render(<PopAWindow {...base} title="A" onActivate={onActivate}><button>inner</button></PopAWindow>)
+      fireEvent.pointerDown(screen.getByText('inner'))
+      expect(onActivate).toHaveBeenCalledTimes(1)
+   })
+
+   it('fires onActivate on focus inside the window', () => {
+      const onActivate = vi.fn()
+      render(<PopAWindow {...base} title="A" onActivate={onActivate}><button>inner</button></PopAWindow>)
+      screen.getByText('inner').focus()
+      expect(onActivate).toHaveBeenCalledTimes(1)
+   })
+
+   it('does not fire the parent onActivate from a portaled child window', () => {
+      const onParent = vi.fn()
+      const onChild = vi.fn()
+      render(
+         <PopAWindow {...base} title="Parent" onActivate={onParent}>
+            <PopAWindow {...base} title="Child" onActivate={onChild}>child</PopAWindow>
+         </PopAWindow>,
+      )
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Child' }))
+      expect(onChild).toHaveBeenCalledTimes(1)
+      expect(onParent).not.toHaveBeenCalled()
+   })
+
+   it('toggles paw-window-active with the active prop', () => {
+      const { rerender } = render(<PopAWindow {...base} title="A">body</PopAWindow>)
+      expect(screen.getByRole('dialog').classList.contains('paw-window-active')).toBe(false)
+      rerender(<PopAWindow {...base} title="A" active>body</PopAWindow>)
+      expect(screen.getByRole('dialog').classList.contains('paw-window-active')).toBe(true)
    })
 })

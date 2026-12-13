@@ -6,7 +6,7 @@ import { render, act } from '@testing-library/react'
 import { useEffect } from 'react'
 
 // -- Unit Under Test --
-import { PopAWindowProvider, usePopAWindow } from './manager'
+import { PopAWindowProvider, usePopAWindow, usePopAWindowActivation } from './manager'
 import type { UsePopAWindow, PopAWindowProviderProps } from './manager'
 
 // A probe that captures the latest hook value so tests can drive mutations and assert on the result.
@@ -141,6 +141,52 @@ describe('usePopAWindow outside a provider', () => {
          latest.focus?.('a')
       }).not.toThrow()
       expect(latest.openIds).toEqual([])
+   })
+})
+
+describe('usePopAWindowActivation', () => {
+   let activation: { active: boolean; onActivate: () => void }
+   function ActivationProbe({ id }: { id: string }) {
+      const value = usePopAWindowActivation(id)
+      useEffect(() => { activation = value })
+      return null
+   }
+
+   function mountWith(id: string, props: Partial<PopAWindowProviderProps> = {}) {
+      return render(
+         <PopAWindowProvider {...props}>
+            <Probe />
+            <ActivationProbe id={id} />
+         </PopAWindowProvider>,
+      )
+   }
+
+   it('multi: tracks topId and fronts the id on activation', () => {
+      mountWith('a', { mode: 'multi' })
+      act(() => latest.open('a'))
+      expect(activation.active).toBe(true)
+      act(() => latest.open('b'))
+      expect(activation.active).toBe(false)
+      act(() => activation.onActivate())
+      expect(latest.openIds).toEqual(['b', 'a'])
+      expect(activation.active).toBe(true)
+   })
+
+   it('single: tracks isOpen', () => {
+      mountWith('a')
+      expect(activation.active).toBe(false)
+      act(() => latest.open('a'))
+      expect(activation.active).toBe(true)
+      act(() => activation.onActivate())
+      expect(latest.openIds).toEqual(['a'])
+      act(() => latest.open('b'))
+      expect(activation.active).toBe(false)
+   })
+
+   it('is inert outside a provider', () => {
+      render(<ActivationProbe id="a" />)
+      expect(activation.active).toBe(false)
+      expect(() => activation.onActivate()).not.toThrow()
    })
 })
 

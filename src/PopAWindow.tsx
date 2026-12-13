@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom'
 // -- Hook Imports --
 import { useDraggableWindow } from './useDraggableWindow'
 import { usePopAWindowLayer } from './PopAWindowLayer'
+import { useWindowRegistration } from './useWindowRegistration'
 
 // -- Corner Imports --
 import { cornersOf } from './corners'
@@ -62,8 +63,14 @@ export interface PopAWindowProps {
    /** Move focus into the window on open, restoring the previously-focused element on close. Off for a
     *  window that must leave an underlying field focused. */
    focusOnOpen?: boolean
-   /** Whether the Escape key closes the window. */
-   escapeCloses?: boolean
+   /** Whether the Escape key closes the window. `true` closes it when the key lands inside it, or when it
+    *  is the last-activated window and the key lands outside every window. `'always'` closes it on any
+    *  Escape. An Escape whose default is already prevented closes nothing. */
+   escapeCloses?: boolean | 'always'
+   /** Fires on every pointerdown or focus inside the window (not inside a child window). */
+   onActivate?: () => void
+   /** Adds the `paw-window-active` class to the root. */
+   active?: boolean
    /** Whether to degrade to a near-full-screen sheet (drag / resize off) below `sheetBreakpoint`. */
    sheetFallback?: boolean
    /** Viewport width below which the sheet fallback kicks in. */
@@ -132,7 +139,7 @@ function PopAWindowImpl({
    closeLabel = 'Close', resizeLabel = 'Resize',
    animateIn = true, dimmed = false,
    className, style, stopContextMenuPropagation = false,
-   rootProps, onClose, children,
+   rootProps, onActivate, active = false, onClose, children,
 }: PopAWindowProps, forwardedRef: ForwardedRef<HTMLDivElement>) {
    const { getBounds, portalTarget, positionStrategy, boundsVersion } = usePopAWindowLayer()
 
@@ -164,6 +171,9 @@ function PopAWindowImpl({
    const windowRef = useRef<HTMLDivElement>(null)
    const mergedRef = useMemo(() => mergeRefs(windowRef, forwardedRef), [forwardedRef])
 
+   // Registered before the focus effect so the focus-on-open counts as an activation.
+   useWindowRegistration(windowRef, { escapeCloses, onClose, onActivate })
+
    // Focus moves into the window on open; the previously-focused element is restored on close.
    // Non-modal, so no focus trap. Skipped entirely when focusOnOpen is false.
    useEffect(() => {
@@ -174,20 +184,6 @@ function PopAWindowImpl({
          if (previouslyFocused && previouslyFocused.isConnected) previouslyFocused.focus()
       }
    }, [focusOnOpen])
-
-   // Escape closes; stop-propagation so it does not also reach the surface underneath.
-   useEffect(() => {
-      if (!escapeCloses) return
-      function onKeyDown(event: KeyboardEvent) {
-         if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            onClose()
-         }
-      }
-      document.addEventListener('keydown', onKeyDown)
-      return () => document.removeEventListener('keydown', onKeyDown)
-   }, [escapeCloses, onClose])
 
    // Persist geometry when a move / resize gesture ends (and once on mount). Depending only on
    // `isInteracting` keeps this to gesture-end transitions; the fresh position / size are read then.
@@ -223,6 +219,7 @@ function PopAWindowImpl({
             isSheet ? 'paw-window-sheet' : '',
             animateIn ? '' : 'paw-window-no-anim',
             dimmed ? 'paw-window-dimmed' : '',
+            active ? 'paw-window-active' : '',
             className ?? '',
          ].filter(Boolean).join(' ')}
          style={windowStyle}

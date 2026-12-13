@@ -103,3 +103,16 @@ export function PopAWindowProvider({ mode = 'single', resetKey, children }: PopA
 export function usePopAWindow(): UsePopAWindow {
    return useContext(PopAWindowContext)
 }
+
+/**
+ * Binds a window's `active` / `onActivate` props to the coordinator: active while it is the front-most id,
+ * and fronted on activation. Single mode holds at most one id, so there `active` matches `isOpen` and
+ * fronting changes nothing. Inert outside a provider.
+ */
+export function usePopAWindowActivation(id: string): { active: boolean; onActivate: () => void } {
+   const { topId, focus } = useContext(PopAWindowContext)
+   return {
+      active:     topId === id,
+      onActivate: () => focus?.(id),
+   }
+}
