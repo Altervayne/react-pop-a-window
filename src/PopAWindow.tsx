@@ -6,9 +6,9 @@
  */
 
 // -- React Imports --
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
-import type { ReactNode } from 'react'
+import type { ForwardedRef, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 // -- Hook Imports --
@@ -17,6 +17,10 @@ import { usePopAWindowLayer } from './PopAWindowLayer'
 
 // -- Corner Imports --
 import { cornersOf } from './corners'
+
+// -- Root Prop Imports --
+import { composeHandlers, mergeRefs } from './rootProps'
+import type { PopAWindowRootProps } from './rootProps'
 
 // -- Type Imports --
 import type { WindowPosition, WindowSize, WindowGeometry, WindowCorners } from './types'
@@ -45,6 +49,9 @@ export interface PopAWindowProps {
    maxSize?: WindowSize
    /** Edge margin the window is kept inside of. */
    margin?: number
+   /** Whether the window can be resized. When false the grip is not rendered and the size stays at
+    *  `initialSize` (or the controlled `size`), unclamped. */
+   resizable?: boolean
    /** Extra title-bar controls, rendered between the title and the close button. An action element owns
     *  its own pointer handlers (a non-interactive drag handle should stopPropagation so it never starts a
     *  title-bar drag; a button already bails out of the drag on its own). */
@@ -82,6 +89,10 @@ export interface PopAWindowProps {
     *  bubbles synthetic events up the React tree, not the DOM tree, so a consumer that portals over its
     *  own right-click surface opts in to keep its context menu from firing on top. */
    stopContextMenuPropagation?: boolean
+   /** Extra attributes and handlers for the window root (`id`, `data-*`, `aria-describedby`, `onKeyDown`...).
+    *  The package wins on `role`, `aria-modal`, `aria-label`, `tabIndex`, `ref`, `className`, and `style`.
+    *  A colliding event handler runs first, then the package's own. */
+   rootProps?: PopAWindowRootProps
    /** Close the window (close button / Escape). */
    onClose: () => void
    /** The window body. */
@@ -108,16 +119,12 @@ const DEFAULT_CLOSE_ICON: ReactNode = (
 // # COMPONENT #
 // #############
 
-/**
- * The floating-window shell. Reads the surrounding layer for its bounds + portal target, drives the
- * drag / resize engine, and renders the title bar, body, and resize grip. Non-modal: no focus trap.
- */
-export function PopAWindow({
+function PopAWindowImpl({
    title, icon, initialPosition, position, size, onGeometryChange,
    initialSize = { width: 460, height: 540 },
    minSize = { width: 320, height: 240 },
    maxSize = { width: 920, height: 860 },
-   margin = 12,
+   margin = 12, resizable = true,
    headerActions, bodyClassName = 'paw-window-body',
    focusOnOpen = true, escapeCloses = true,
    sheetFallback = true, sheetBreakpoint = 640,
@@ -125,8 +132,8 @@ export function PopAWindow({
    closeLabel = 'Close', resizeLabel = 'Resize',
    animateIn = true, dimmed = false,
    className, style, stopContextMenuPropagation = false,
-   onClose, children,
-}: PopAWindowProps) {
+   rootProps, onClose, children,
+}: PopAWindowProps, forwardedRef: ForwardedRef<HTMLDivElement>) {
    const { getBounds, portalTarget, positionStrategy, boundsVersion } = usePopAWindowLayer()
 
    // Narrow-viewport sheet fallback, tracked live so a resize across the breakpoint re-renders.
@@ -155,6 +162,7 @@ export function PopAWindow({
    })
 
    const windowRef = useRef<HTMLDivElement>(null)
+   const mergedRef = useMemo(() => mergeRefs(windowRef, forwardedRef), [forwardedRef])
 
    // Focus moves into the window on open; the previously-focused element is restored on close.
    // Non-modal, so no focus trap. Skipped entirely when focusOnOpen is false.
@@ -204,7 +212,8 @@ export function PopAWindow({
 
    return createPortal(
       <div
-         ref={windowRef}
+         {...rootProps}
+         ref={mergedRef}
          tabIndex={-1}
          role="dialog"
          aria-modal="false"
@@ -217,7 +226,10 @@ export function PopAWindow({
             className ?? '',
          ].filter(Boolean).join(' ')}
          style={windowStyle}
-         {...(stopContextMenuPropagation ? { onContextMenu: (event: React.MouseEvent) => event.stopPropagation() } : {})}
+         onContextMenu={composeHandlers(
+            rootProps?.onContextMenu,
+            stopContextMenuPropagation ? (event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation() : undefined,
+         )}
       >
          {/* Title bar = the drag handle (inert in sheet mode). */}
          <div className="paw-window-titlebar" {...(isSheet ? {} : drag.titleBarProps)}>
@@ -240,8 +252,8 @@ export function PopAWindow({
             {children}
          </div>
 
-         {/* Bottom-right resize grip (hidden in sheet mode). */}
-         {!isSheet && (
+         {/* Bottom-right resize grip (hidden in sheet mode and when not resizable). */}
+         {!isSheet && resizable && (
             <div
                className="paw-window-resize"
                role="separator"
@@ -253,3 +265,11 @@ export function PopAWindow({
       portalTarget,
    )
 }
+
+/**
+ * The floating-window shell. Reads the surrounding layer for its bounds + portal target, drives the
+ * drag / resize engine, and renders the title bar, body, and resize grip. Non-modal: no focus trap.
+ * The ref reaches the window root element.
+ */
+export const PopAWindow = forwardRef<HTMLDivElement, PopAWindowProps>(PopAWindowImpl)
+PopAWindow.displayName = 'PopAWindow'

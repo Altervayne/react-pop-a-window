@@ -16,6 +16,7 @@ export { cornersOf } from './corners'
 
 // -- Types --
 export type { PopAWindowProps } from './PopAWindow'
+export type { PopAWindowRootProps } from './rootProps'
 export type { PopAWindowLayerProps } from './PopAWindowLayer'
 export type { PopAWindowProviderProps, UsePopAWindow } from './manager'
 export type { WindowPosition, WindowSize, WindowGeometry, WindowCorners, WindowCorner, Bounds } from './types'
