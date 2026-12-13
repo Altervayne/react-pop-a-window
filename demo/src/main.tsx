@@ -18,6 +18,9 @@ import 'react-pop-a-window/styles.css'
 // -- Style Imports --
 import './demo.css'
 
+// -- Scenario Imports --
+import { AdditionsDemo } from './Additions'
+
 // -- Type Imports --
 import type { Bounds, WindowCorners, WindowGeometry, WindowPosition, WindowSize } from 'react-pop-a-window'
 
@@ -401,6 +404,8 @@ function App() {
                   </div>
                </aside>
             </div>
+
+            <AdditionsDemo />
          </div>
       </div>
    )

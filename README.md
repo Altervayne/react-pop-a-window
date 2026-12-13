@@ -20,8 +20,11 @@ dependencies; React and react-dom are the only peers. Drop it into any React app
 - Draggable title bar and a bottom-right resize grip, both via Pointer Events
   (pointer capture, not global listeners)
 - Viewport-clamped placement that survives a window resize
-- Escape-to-close, and focus save/restore with a tool-window opt-out
-  (`focusOnOpen={false}`)
+- Escape closes the focused window only, and focus save/restore has a
+  tool-window opt-out (`focusOnOpen={false}`)
+- `resizable={false}` for a fixed-size window, `active` / `onActivate` to style
+  the front-most window, and `rootProps` plus a forwarded ref for the root
+  element
 - Narrow-viewport sheet fallback: degrade to a near-full-screen sheet below a
   breakpoint
 - A `headerActions` slot for custom title-bar controls (pin, maximize, a menu)
@@ -29,7 +32,9 @@ dependencies; React and react-dom are the only peers. Drop it into any React app
 - Optionally controlled position and size (per axis), with a live
   `onGeometryChange` readout of the current geometry and its four corners
 - `dimmed` / `animateIn` controls for app-driven visual state
-- An optional open-window coordinator (single or multi mode)
+- An optional open-window coordinator (single or multi mode), backed by a
+  framework-free store (`createPopAWindowStore`) that can cap open windows and
+  be driven from outside React
 - An optional container-boundary layer (experimental) that confines windows to
   an element instead of the viewport
 - `--paw-*` custom-property theming with a ready-made dark preset
@@ -109,7 +114,8 @@ PopAWindowProvider + usePopAWindow   (optional coordinator)   <- who is open
 - **`computeAnchoredPosition`** is a pure placement helper - use it, or supply
   your own position.
 - **`PopAWindowProvider` / `usePopAWindow`** coordinate which window(s) are open.
-  Optional; the shell never imports the coordinator.
+  Optional; the shell never imports the coordinator. **`createPopAWindowStore`**
+  is the framework-free store behind it, usable on its own.
 - **`PopAWindowLayer`** scopes windows to a container instead of the viewport.
   Optional and experimental; absent it, windows clamp to the viewport.
 
@@ -128,7 +134,12 @@ PopAWindowProvider + usePopAWindow   (optional coordinator)   <- who is open
 | `maxSize` | `WindowSize` | no | `{ width: 920, height: 860 }` | Resize ceiling. |
 | `margin` | `number` | no | `12` | Edge margin the window is kept inside of. |
 | `focusOnOpen` | `boolean` | no | `true` | Move focus into the window on open, restore it on close. `false` for a tool window that must leave an underlying field focused. |
-| `escapeCloses` | `boolean` | no | `true` | Whether Escape closes the window. |
+| `escapeCloses` | `boolean \| 'always'` | no | `true` | `true`: Escape closes this window only when it is the focused one (see below). `'always'`: any unhandled Escape closes it. `false`: never. |
+| `resizable` | `boolean` | no | `true` | `false` renders no resize grip and keeps the size at `initialSize` (or the controlled `size`), unclamped. |
+| `active` | `boolean` | no | `false` | Adds the bare class `paw-window-active` to the root. No default style (see Theming). |
+| `onActivate` | `() => void` | no | - | Fires on every pointerdown or focus inside the window, not inside a child window portaled out of it. |
+| `rootProps` | `PopAWindowRootProps` | no | - | Extra attributes and handlers for the root element (see "Root props and ref"). |
+| `ref` | `Ref<HTMLDivElement>` | no | - | Reaches the window root element. `PopAWindow` is a `forwardRef` component. |
 | `sheetFallback` | `boolean` | no | `true` | Degrade to a near-full-screen sheet below `sheetBreakpoint`. |
 | `sheetBreakpoint` | `number` | no | `640` | Viewport width below which the sheet kicks in. |
 | `onGeometryChange` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires live on every move/resize tick, on `setPosition`, and on each re-clamp, with the current geometry and its four corners. The controlled-feedback channel and a live readout; fires in controlled and uncontrolled mode. |
@@ -154,6 +165,64 @@ window stays fully interactive - clicks, drags, scrolls, and keystrokes all
 reach the surface underneath while the window is open. This is the defining
 property of the library. If you need a true modal (backdrop, focus trap, scroll
 lock), this is not the component for it.
+
+### Escape
+
+One shared `document` keydown listener serves every open window, with or without
+a provider. It is installed when the first window mounts and removed when the
+last one unmounts. An Escape closes a window like this:
+
+1. An Escape whose `defaultPrevented` is already true closes nothing. A combobox,
+   a select, or your own field that handles Escape and calls `preventDefault`
+   keeps the window open.
+2. The Escape belongs to one window, resolved in this order: the window that
+   contains the event target (the deepest one, when a container layer nests a
+   window inside another), else the last-activated window, else the most
+   recently mounted one. Activation means a pointerdown or focus inside the
+   window, and the focus a window takes on open counts.
+3. With `escapeCloses={true}` (the default) a window closes only when it is that
+   resolved window. With `escapeCloses="always"` it closes on any unhandled
+   Escape, whichever window is focused. With `false` it never closes on Escape,
+   and an Escape inside it does not close the window behind it.
+
+When at least one window closes, the event gets `preventDefault` and
+`stopPropagation` once, so the key does not also reach the page underneath.
+
+A lone window behaves as before. With several windows open, `true` now closes
+only the focused one. `escapeCloses="always"` on each window restores the
+earlier behavior, where one Escape closed them all.
+
+## Root props and ref
+
+`rootProps` spreads extra attributes onto the window root element: an `id`,
+`data-*` attributes, `aria-describedby`, event handlers. The ref reaches the same
+element.
+
+```tsx
+const rootRef = useRef<HTMLDivElement>(null)
+
+<PopAWindow
+   ref={rootRef}
+   rootProps={{ id: 'settings-window', 'data-testid': 'settings', onKeyDown: handleKeys }}
+   /* ... */
+/>
+```
+
+Collision rules:
+
+- The package keeps `role`, `aria-modal`, `aria-label` (from `title`), `tabIndex`,
+  `ref`, `className`, and `style`. Passing one of them in `rootProps` has no
+  effect. `className` and `style` have their own props, and the forwarded ref is
+  merged with the package's internal one, so both receive the element.
+- `aria-labelledby` and `aria-describedby` pass through.
+- A handler you pass runs first and the package's own runs after it, so the
+  package's `stopPropagation` still takes effect. The only handler the package
+  attaches to the root is `onContextMenu` (with `stopContextMenuPropagation`).
+  The package's pointerdown and focus listeners for `onActivate` are native and
+  do not collide with `rootProps`.
+
+`PopAWindow` is a `forwardRef` component. Rendering it as JSX is unchanged;
+calling it as a plain function (`PopAWindow(props)`) no longer works.
 
 ## Custom title-bar controls (`headerActions`) and the drag-isolation contract
 
@@ -266,7 +335,7 @@ import { PopAWindowProvider, usePopAWindow } from 'react-pop-a-window'
 | `open` | `(id: string) => void` | Single: replaces the open one. Multi: adds, or moves an open id to the front. |
 | `close` | `(id?: string) => void` | With an id, closes that one. Without, closes the front-most. |
 | `closeIfOpen` | `(id: string) => void` | Remove an id only if open - the unmount-safety guard a window calls on teardown. |
-| `focus?` | `(id: string) => void` | Bring an already-open id to the front. |
+| `focus?` | `(id: string) => void` | Bring an already-open id to the front. No-op for an id that is not open. |
 | `topId?` | `string` | The front-most open id, or `undefined` when none is open. |
 
 **z-order lives in the consumer.** Derive a per-id z from `openIds.indexOf(id)`
@@ -280,10 +349,103 @@ const zIndex = 9000 + openIds.indexOf(id)
 ```
 
 `resetKey` (a `string | number`) closes the open window(s) when it changes -
-feed it a route or view key so switching views clears the windows. It uses the
-"adjust state during render when a prop changes" pattern (a previous-value state
-paired with a render-time set); that render-time reset is intentional and resets
-in the same commit with no extra render.
+feed it a route or view key so switching views clears the windows. The change is
+detected in render, with a previous-value state, and the provider's own store is
+emptied in that same render pass. Subscribers are notified after the commit, so a
+child that opens a window from its own `useLayoutEffect` in the same commit as a
+`resetKey` change keeps that window open.
+
+`mode` is read on every `open`, so it can change live. Switching from `'multi'`
+to `'single'` does not close the windows already open: they stay until the next
+`open` replaces them. Pair a live mode switch with a `resetKey` that changes with
+it to clear them at once.
+
+`store` binds the provider to a store you built with `createPopAWindowStore` (see
+below). The store's own mode wins and the `mode` prop is ignored. The context
+surface is identical. A store you built has no silent reset path. The provider
+resets it from its own layout effect, which runs after the children's, so the
+reset lands in a following render and a child that opens a window from its own
+layout effect in a `resetKey` commit has it closed again.
+
+### Active window (`usePopAWindowActivation`)
+
+```tsx
+const { active, onActivate } = usePopAWindowActivation(id)
+
+<PopAWindow active={active} onActivate={onActivate} /* ... */ />
+```
+
+Binds a window's `active` and `onActivate` props to the coordinator. `active` is
+true while the id is the front-most open one (`topId === id`), and `onActivate`
+brings it to the front, so a pointerdown or focus inside the window raises it.
+Outside a provider the hook is inert: `active` is false and `onActivate` does
+nothing. `PopAWindow` never imports the coordinator; this hook is the opt-in
+link.
+
+Known caveat: in single mode there is at most one open id, so `active` is the
+same as `isOpen(id)`. After a live switch from `'multi'` to `'single'` without a
+reset, the earlier stack stays open until the next `open`, and only its
+front-most window reports `active`.
+
+## The store (`createPopAWindowStore`)
+
+The framework-free store behind the provider. It holds the open ids, front-most
+last, plus an optional payload per open id. Use it from plain code, or hand it to
+a provider and read it from React.
+
+```ts
+import { createPopAWindowStore } from 'react-pop-a-window'
+
+const store = createPopAWindowStore<{ label: string }>({
+   mode: 'multi',
+   cap: 3,
+   onEvict: (id, payload) => console.log('evicted', id, payload?.label),
+})
+
+store.open('inspector', { label: 'Inspector' })
+store.open('palette')
+store.focus('inspector')
+store.close()          // closes the front-most
+```
+
+Options are `{ mode: 'single' }` or `{ mode: 'multi'; cap?: number; onEvict?: (id, payload) => void }`.
+
+| Member | Description |
+| --- | --- |
+| `getState()` | `{ openIds, topId, payloads }`, an immutable snapshot. `openIds` is front-most last. |
+| `subscribe(listener)` | Calls `listener` after every state change. Returns the unsubscribe. |
+| `open(id, payload?)` | Single: replaces the open one. Multi: adds, or moves an open id to the front. A payload replaces the id's payload; opening without one keeps it. |
+| `close(id?)` | Closes that id, or the front-most when called without one. |
+| `focus(id)` | Brings an open id to the front. No-op for an id that is not open. |
+| `closeWhere(predicate)` | Closes every open id for which `predicate(id, payload)` is true. |
+| `closeIfOpen(id)` | Closes the id only if it is open. |
+| `reset()` | Closes everything. |
+| `getPayload(id)` | The id's payload, or `undefined`. |
+
+- **Stable snapshots.** Every change makes a new state object. A call that
+  changes nothing (a missing id, focusing the front-most id, `closeWhere` with no
+  match) keeps the same object and notifies no one. A payload is dropped when its
+  id closes.
+- **`cap`.** Multi mode only, and at least 2: a smaller value throws a
+  `RangeError` at creation. When `open` grows the stack past `cap`, the least
+  recently fronted window (the bottom of the stack, never the id being opened) is
+  closed, and `onEvict(id, payload)` runs after the new state is set and before
+  subscribers are notified. The provider has no `cap` prop; set it on the store.
+- **Callbacks must not throw.** A throw from `onEvict` or from a listener
+  propagates out of the call that triggered it and skips the notifications that
+  were still to run.
+- **Outside React.** The store imports nothing from React and does nothing at
+  import time. Call it from a service, a command handler, or a test. Components
+  see the changes through `PopAWindowProvider store={store}`, which re-renders
+  its consumers when `openIds` changes and not when only a payload does. The
+  package entry still needs `react` resolvable, which the peer dependency
+  already covers.
+
+```tsx
+<PopAWindowProvider store={store}>
+   <App />   {/* usePopAWindow() here reads and drives the same store */}
+</PopAWindowProvider>
+```
 
 ## Placement (`computeAnchoredPosition`)
 
@@ -304,12 +466,18 @@ rect, e.g. a ref that never measured), then clamps the result fully inside
 `bounds`. `gap` (the space between anchor and window) defaults to `16`; `margin`
 (the edge margin) defaults to `12`.
 
-**Coordinate-space contract:** the anchor and the bounds must share an origin.
-In the viewport, pass a viewport-coordinate rect (from `getBoundingClientRect()`)
-with viewport bounds
+**Coordinate-space contract:** the anchor and the bounds must share a coordinate
+space. In the viewport, pass a viewport-coordinate rect (from
+`getBoundingClientRect()`) with viewport bounds
 (`{ top: 0, left: 0, width: innerWidth, height: innerHeight }`). Inside a
-container, translate the anchor into the container's own zero-origin box first,
-and pass the container's box as bounds.
+container, translate the anchor into the container's own box first, and pass the
+container's box as bounds.
+
+**Bounds origin:** `bounds.top` and `bounds.left` are honored in the centering,
+the fits-right test, and the final clamp. A box that does not start at 0,0 keeps
+the window inside the box itself. A zero origin gives the same result as before.
+Callers that passed bounds with a nonzero origin and relied on it being ignored
+get a different position.
 
 ## The boundary layer (`PopAWindowLayer`)
 
@@ -336,7 +504,8 @@ import { PopAWindowLayer } from 'react-pop-a-window'
 ```
 
 **v1 limit:** the container must NOT scroll internally. A nonzero `scrollTop`
-drifts the absolute origin the clamp assumes is zero.
+drifts the absolute origin the reported bounds are measured from. The layer's own
+bounds reader reports a zero origin: the stage's box in its own coordinates.
 
 ## Controlled geometry
 
@@ -480,6 +649,18 @@ out of your tokens for free:
 }
 ```
 
+### The active window
+
+`active` adds the bare class `paw-window-active` to the root and the package
+styles nothing for it, so a default look never changes your integration. Style it
+with any rule, for example a ring through the shadow token:
+
+```css
+.paw-window.paw-window-active {
+   --paw-shadow: 0 0 0 2px var(--paw-accent), 0 18px 48px rgba(0, 0, 0, 0.34);
+}
+```
+
 ### Dark mode
 
 A ready-made dark preset ships as the `paw-dark` class - a token remap. Because
@@ -553,6 +734,14 @@ isInteracting }`. It carries the same controlled capability as the shell:
 feedback channel. `clampWindowPosition` and `clampWindowSize` are the pure clamp
 helpers, exported so you can compute placement or clamp geometry outside the
 hook.
+
+`getBounds` returns a `Bounds`: `{ top, left, width, height }`. `top` and `left`
+are the box's origin in the window's coordinate space, and the clamp honors them:
+a window stays between `origin + margin` and `origin + extent - size - margin` on
+each axis, and `clampWindowSize` caps the far edge at `origin + extent - margin`.
+The built-in viewport and container readers report a zero origin, which gives the
+earlier results. A custom `getBounds` may report a nonzero origin. It must keep a
+stable reference, so define it outside the component or memoize it.
 
 ## License
 

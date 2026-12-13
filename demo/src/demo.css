@@ -262,3 +262,93 @@ body {
    padding: 6px 8px;
    resize: vertical;
 }
+
+/* ---- 1.1 scenarios ---- */
+
+.demo-additions {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+   gap: 24px;
+   margin-top: 24px;
+}
+
+.demo-card-title {
+   margin: 0 0 8px;
+   font-size: 0.9375rem;
+   font-weight: 650;
+}
+
+.demo-card .demo-controls { margin-bottom: 12px; }
+
+.demo-pad {
+   margin: 0;
+   padding: 12px;
+   font-size: 0.8125rem;
+   line-height: 1.5;
+}
+
+.demo-input {
+   width: 100%;
+   font: inherit;
+   color: inherit;
+   background: transparent;
+   border: 1px solid rgba(128, 128, 128, 0.4);
+   border-radius: 6px;
+   padding: 6px 8px;
+}
+
+.demo-readout-line {
+   margin: 8px 0 0;
+   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+   font-size: 0.75rem;
+   color: var(--demo-muted);
+   overflow-wrap: anywhere;
+}
+
+/* The active window: a ring in the accent color around the usual shadow. The one worked rule from the README. */
+.paw-window.paw-window-active {
+   --paw-shadow: 0 0 0 2px var(--paw-accent, #f97316), 0 18px 48px rgba(0, 0, 0, 0.34);
+}
+
+/* Nonzero-origin clamp: the stage is the coordinate space, the dashed box is the clamp box inside it. */
+.demo-origin-stage {
+   position: relative;
+   width: 100%;
+   max-width: 440px;
+   height: 280px;
+   border: 1px solid var(--demo-border);
+   border-radius: 10px;
+}
+
+.demo-origin-box {
+   position: absolute;
+   border: 1px dashed var(--demo-muted);
+}
+
+.demo-origin-chip {
+   position: absolute;
+   display: flex;
+   flex-direction: column;
+   border: 1px solid var(--demo-border);
+   border-radius: 8px;
+   background: var(--demo-surface);
+   overflow: hidden;
+}
+
+.demo-origin-grab {
+   padding: 6px 10px;
+   font-size: 0.75rem;
+   font-weight: 600;
+   color: #fff;
+   background: var(--demo-accent);
+   cursor: grab;
+   touch-action: none;
+   user-select: none;
+}
+
+.demo-origin-pos {
+   padding: 8px 10px;
+   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+   font-size: 0.6875rem;
+   color: var(--demo-muted);
+}
