@@ -1,15 +1,25 @@
+/* eslint-disable react-hooks/refs -- the latest-mode ref is assigned during render (the sanctioned pattern)
+   so the owned store reads the current `mode` on every open; the reset flag is a render-to-layout handoff. */
+
 /*
  * The optional open-window coordinator. It tracks ONLY which window ids are open, never renders a
  * window, and the shell never imports it. Single mode enforces one open window at a time; multi mode
  * keeps a front-to-back stack, front-most last, whose order the consumer reads to assign z-index.
+ *
+ * The provider is a thin binding over a framework-free store, its own or one passed in, subscribed to
+ * `openIds` only so a payload change re-renders no consumer.
  *
  * z-order lives in the consumer, not here: derive a per-id z from `openIds.indexOf(id)` (or use
  * `topId`) and feed it to the window via its `style` prop. The coordinator computes no z-index.
  */
 
 // -- Framework Imports --
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+
+// -- Store Imports --
+import { createStoreCore, silentResetOf } from './store'
+import type { PopAWindowStore } from './store'
 
 // -- Types --
 
@@ -35,6 +45,8 @@ export interface PopAWindowProviderProps {
    mode?: 'single' | 'multi'
    /** Changing this closes the open window(s), the reset signal (a route or view key). */
    resetKey?: string | number
+   /** An external store to bind to. Its own mode wins and `mode` is ignored. */
+   store?: PopAWindowStore
    children: ReactNode
 }
 
@@ -53,42 +65,47 @@ const PopAWindowContext = createContext<UsePopAWindow>({
 
 // -- Provider --
 
-export function PopAWindowProvider({ mode = 'single', resetKey, children }: PopAWindowProviderProps) {
-   // A single ordered array is the whole model: front-most is the last element. `mode` governs only
-   // `open`; every other operation is identical across modes.
-   const [openIds, setOpenIds] = useState<string[]>([])
+// The layout-effect form warns during React 18 server rendering, where no layout exists.
+const useIsomorphicLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
-   // Close everything whenever the reset signal changes, the "adjust state during render when a prop
-   // changes" pattern (a previous-value state paired with a render-time set), which resets in the
-   // same commit with no extra effect / cascading render.
+export function PopAWindowProvider({ mode = 'single', resetKey, store: storeProp, children }: PopAWindowProviderProps) {
+   const latestMode = useRef(mode)
+   latestMode.current = mode
+   const [ownStore] = useState(() => createStoreCore(() => latestMode.current))
+   const store = storeProp ?? ownStore
+
+   // Close everything whenever the reset signal changes, detected in render with a previous-value state.
+   // The store empties silently here and notifies after commit, so the reset lands in this same commit
+   // and a child that opens from its own layout effect, which runs before ours, is not wiped.
+   const resetPending = useRef(false)
    const [previousResetKey, setPreviousResetKey] = useState(resetKey)
    if (resetKey !== previousResetKey) {
       setPreviousResetKey(resetKey)
-      setOpenIds([])
+      silentResetOf(store)?.resetSilently()
+      resetPending.current = true
    }
+   useIsomorphicLayoutEffect(() => {
+      if (!resetPending.current) return
+      resetPending.current = false
+      const silent = silentResetOf(store)
+      // A store built elsewhere has no silent path, so it resets here, after the children's layout effects.
+      if (silent) silent.flushSilent()
+      else store.reset()
+   })
 
-   const value: UsePopAWindow = {
-      openIds,
-      isOpen: id => openIds.includes(id),
-      open: id => setOpenIds(
-         mode === 'single'
-            ? [id]
-            : current => [...current.filter(x => x !== id), id],
-      ),
-      close: id => setOpenIds(current =>
-         id === undefined ? current.slice(0, -1) : current.filter(x => x !== id),
-      ),
-      // Functional update so the compare reads the live value, never a stale closure, safe to call
-      // from an unmount cleanup that captured an older render. Returns the same reference when the id
-      // is absent, so an unmount of an already-closed window forces no re-render.
-      closeIfOpen: id => setOpenIds(current =>
-         current.includes(id) ? current.filter(x => x !== id) : current,
-      ),
-      focus: id => setOpenIds(current =>
-         current.includes(id) ? [...current.filter(x => x !== id), id] : current,
-      ),
-      topId: openIds[openIds.length - 1],
-   }
+   const getOpenIds = () => store.getState().openIds
+   const openIds = useSyncExternalStore(store.subscribe, getOpenIds, getOpenIds)
+
+   const value = useMemo<UsePopAWindow>(() => ({
+      // The context type predates the store; the array is never mutated in place.
+      openIds:     openIds as string[],
+      isOpen:      id => openIds.includes(id),
+      open:        id => store.open(id),
+      close:       id => store.close(id),
+      closeIfOpen: id => store.closeIfOpen(id),
+      focus:       id => store.focus(id),
+      topId:       openIds[openIds.length - 1],
+   }), [openIds, store])
 
    return (
       <PopAWindowContext.Provider value={value}>

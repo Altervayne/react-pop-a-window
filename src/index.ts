@@ -4,6 +4,7 @@ export { PopAWindowLayer, usePopAWindowBounds } from './PopAWindowLayer'
 
 // -- Coordinator --
 export { PopAWindowProvider, usePopAWindow, usePopAWindowActivation } from './manager'
+export { createPopAWindowStore } from './store'
 
 // -- Engine --
 export { useDraggableWindow, clampWindowPosition, clampWindowSize } from './useDraggableWindow'
@@ -19,4 +20,5 @@ export type { PopAWindowProps } from './PopAWindow'
 export type { PopAWindowRootProps } from './rootProps'
 export type { PopAWindowLayerProps } from './PopAWindowLayer'
 export type { PopAWindowProviderProps, UsePopAWindow } from './manager'
+export type { PopAWindowStore, PopAWindowStoreOptions, PopAWindowStoreState } from './store'
 export type { WindowPosition, WindowSize, WindowGeometry, WindowCorners, WindowCorner, Bounds } from './types'

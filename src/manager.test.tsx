@@ -3,11 +3,12 @@
 // -- Test Imports --
 import { describe, it, expect } from 'vitest'
 import { render, act } from '@testing-library/react'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 
 // -- Unit Under Test --
 import { PopAWindowProvider, usePopAWindow, usePopAWindowActivation } from './manager'
 import type { UsePopAWindow, PopAWindowProviderProps } from './manager'
+import { createPopAWindowStore } from './store'
 
 // A probe that captures the latest hook value so tests can drive mutations and assert on the result.
 // The provider builds a fresh value object each render, so the effect re-runs and re-captures every
@@ -235,5 +236,136 @@ describe('PopAWindowProvider multi mode', () => {
       act(() => latest.open('c'))
       act(() => latest.closeIfOpen('c'))
       expect(latest.openIds).toEqual([])
+   })
+})
+
+describe('PopAWindowProvider over a store', () => {
+   it('a store open outside React updates the hook', () => {
+      const store = createPopAWindowStore({ mode: 'multi' })
+      mount({ store })
+      act(() => store.open('a'))
+      expect(latest.openIds).toEqual(['a'])
+      expect(latest.topId).toBe('a')
+   })
+
+   it('provider operations show up in the store state', () => {
+      const store = createPopAWindowStore({ mode: 'multi' })
+      mount({ store })
+      act(() => latest.open('a'))
+      act(() => latest.open('b'))
+      act(() => latest.focus?.('a'))
+      expect(store.getState().openIds).toEqual(['b', 'a'])
+      act(() => latest.close())
+      expect(store.getState().openIds).toEqual(['b'])
+   })
+
+   it('binds to windows already open in the store without resetting them', () => {
+      const store = createPopAWindowStore({ mode: 'multi' })
+      store.open('a')
+      mount({ store, resetKey: 'one' })
+      expect(latest.openIds).toEqual(['a'])
+   })
+
+   it('the store mode wins over the mode prop', () => {
+      const store = createPopAWindowStore({ mode: 'multi' })
+      mount({ store, mode: 'single' })
+      act(() => latest.open('a'))
+      act(() => latest.open('b'))
+      expect(latest.openIds).toEqual(['a', 'b'])
+   })
+
+   it('a resetKey change resets the external store and notifies its subscribers', () => {
+      const store = createPopAWindowStore({ mode: 'multi' })
+      let notified = 0
+      store.subscribe(() => { notified++ })
+      const { rerender } = mount({ store, resetKey: 'one' })
+      act(() => store.open('a'))
+      const before = notified
+      rerender(
+         <PopAWindowProvider store={store} resetKey="two">
+            <Probe />
+         </PopAWindowProvider>,
+      )
+      expect(store.getState().openIds).toEqual([])
+      expect(latest.openIds).toEqual([])
+      expect(notified).toBe(before + 1)
+   })
+
+   it('a payload-only change does not re-render a consumer', () => {
+      const store = createPopAWindowStore<string>({ mode: 'multi' })
+      let renders = 0
+      function CountingProbe() {
+         const value = usePopAWindow()
+         renders++
+         useEffect(() => { latest = value }, [value])
+         return null
+      }
+      render(
+         <PopAWindowProvider store={store}>
+            <CountingProbe />
+         </PopAWindowProvider>,
+      )
+      act(() => store.open('a', 'one'))
+      const before = renders
+      act(() => store.open('a', 'two'))
+      expect(renders).toBe(before)
+      expect(store.getPayload('a')).toBe('two')
+   })
+
+   it('a child that opens in a layout effect stays open across a resetKey change', () => {
+      function Opener({ trigger }: { trigger: string }) {
+         const { open } = usePopAWindow()
+         useLayoutEffect(() => {
+            open('a')
+            // Re-run only when the trigger changes; `open` changes identity with the open set.
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+         }, [trigger])
+         return null
+      }
+      const store = createPopAWindowStore({ mode: 'multi' })
+      function tree(key: string) {
+         return (
+            <PopAWindowProvider store={store} resetKey={key}>
+               <Probe />
+               <Opener trigger={key} />
+            </PopAWindowProvider>
+         )
+      }
+      const { rerender } = render(tree('one'))
+      act(() => store.open('b'))
+      expect(latest.openIds).toEqual(['a', 'b'])
+      rerender(tree('two'))
+      expect(latest.openIds).toEqual(['a'])
+      expect(store.getState().openIds).toEqual(['a'])
+   })
+
+   it('the owned store keeps a layout-effect open across a resetKey change', () => {
+      function Opener({ trigger }: { trigger: string }) {
+         const { open } = usePopAWindow()
+         useLayoutEffect(() => {
+            open('a')
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+         }, [trigger])
+         return null
+      }
+      function tree(key: string) {
+         return (
+            <PopAWindowProvider mode="multi" resetKey={key}>
+               <Probe />
+               <Opener trigger={key} />
+            </PopAWindowProvider>
+         )
+      }
+      const { rerender } = render(tree('one'))
+      act(() => latest.open('b'))
+      rerender(tree('two'))
+      expect(latest.openIds).toEqual(['a'])
+   })
+
+   it('accepts a store typed with its own payload', () => {
+      const store = createPopAWindowStore<{ title: string }>({ mode: 'single' })
+      mount({ store })
+      act(() => store.open('a', { title: 'A' }))
+      expect(latest.openIds).toEqual(['a'])
    })
 })
