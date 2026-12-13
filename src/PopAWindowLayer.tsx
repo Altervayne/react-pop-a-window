@@ -7,8 +7,8 @@
  * - identical to no provider at all. In container mode (EXPERIMENTAL) it renders a relative-positioned
  * stage, portals windows into it absolutely-positioned, clamps them to the stage's padding box, and
  * re-clamps them when the stage resizes (a ResizeObserver bumps a bounds-version the engine watches).
- * v1 limit: the stage must NOT scroll internally - a nonzero scrollTop drifts the absolute origin the
- * clamp assumes is zero.
+ * v1 limit: the stage must NOT scroll internally - a nonzero scrollTop drifts the absolute origin
+ * the reported bounds are measured from.
  */
 
 // -- React Imports --

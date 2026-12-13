@@ -58,6 +58,21 @@ describe('computeAnchoredPosition', () => {
       expect(inContainer.left).toBe(500 - 16 - 460)   // flips left in the narrow container, un-clamped
    })
 
+   it('honors a nonzero bounds origin when centering a degenerate anchor', () => {
+      const offset: Bounds = { top: 100, left: 200, width: 1000, height: 700 }
+      const pos = computeAnchoredPosition(rect(0, 0, 0, 0), SIZE, offset)
+      expect(pos.left).toBe(200 + (1000 - 460) / 2)
+      expect(pos.top).toBe(100 + (700 - 540) / 2)
+   })
+
+   it('compares fits-right against the offset far edge', () => {
+      // Far edge is 200 + 700 = 900. Anchor right 380 + gap 16 + width 460 = 856 <= 888: opens right.
+      // Anchor right 420 gives 896 > 888: flips left to 380 - 16 - 460 = -96, clamped up to 212.
+      const offset: Bounds = { top: 0, left: 200, width: 700, height: 800 }
+      expect(computeAnchoredPosition(rect(340, 300, 40, 40), SIZE, offset).left).toBe(380 + 16)
+      expect(computeAnchoredPosition(rect(380, 300, 40, 40), SIZE, offset).left).toBe(212)
+   })
+
    it('honors a custom gap', () => {
       const anchor = rect(100, 120, 40, 40)
       const pos = computeAnchoredPosition(anchor, SIZE, VIEWPORT, { gap: 40 })

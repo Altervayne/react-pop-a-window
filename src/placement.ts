@@ -2,8 +2,9 @@
  * Anchor placement: derive a window's initial top/left from an anchor rectangle. Open beside the
  * anchor on the side with room, flip to the other side when the preferred one is cramped, center a
  * degenerate anchor, then clamp fully inside the bounds. The anchor and the bounds must share a
- * coordinate origin: in the viewport both are viewport coordinates; in a container both are the
- * container's own zero-origin box (translate the anchor into that box first).
+ * coordinate space: in the viewport both are viewport coordinates; in a container both are the
+ * container's own box (translate the anchor into that box first). The bounds' top/left origin is
+ * honored in the center, fits-right, and clamp math.
  */
 
 // -- Engine Imports --
@@ -53,13 +54,13 @@ export function computeAnchoredPosition(
    const isDegenerate = anchor.width === 0 && anchor.height === 0
    if (isDegenerate) {
       const centered: WindowPosition = {
-         left: (bounds.width  - size.width)  / 2,
-         top:  (bounds.height - size.height) / 2,
+         left: bounds.left + (bounds.width  - size.width)  / 2,
+         top:  bounds.top  + (bounds.height - size.height) / 2,
       }
       return clampWindowPosition(centered, size, bounds, margin)
    }
 
-   const fitsRight = anchor.right + gap + size.width <= bounds.width - margin
+   const fitsRight = anchor.right + gap + size.width <= bounds.left + bounds.width - margin
    const desiredLeft = fitsRight
       ? anchor.right + gap
       : anchor.left - gap - size.width

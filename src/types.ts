@@ -38,9 +38,9 @@ export interface WindowCorners {
 }
 
 /**
- * The box a window is kept inside of. top/left is the coordinate origin the window is placed
- * within: 0/0 for the viewport, and 0/0 for a container's own absolute box. The clamp math reads
- * width/height only, so the origin stays zero.
+ * The box a window is kept inside of. top/left is the box's origin in the window's coordinate
+ * space, and the clamp honors it. The built-in viewport and container readers report 0/0; a custom
+ * reader may report a nonzero origin.
  */
 export interface Bounds {
    top:    number

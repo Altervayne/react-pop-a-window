@@ -5,11 +5,12 @@ import { describe, it, expect } from 'vitest'
 import { clampWindowPosition, clampWindowSize } from './useDraggableWindow'
 import type { Bounds } from './types'
 
-// The clamp functions read width/height only, so the same assertions must hold for any box. Run
-// every case against a viewport-shaped box and a smaller container-shaped box to prove they are
-// boundary-agnostic.
+// The clamp functions read the box's origin and extent, so the same assertions must hold for any
+// box. Run every case against a viewport-shaped box and a smaller container-shaped box (both zero
+// origin) to prove they are boundary-agnostic, then against an offset box for the origin math.
 const viewport: Bounds  = { top: 0, left: 0, width: 1280, height: 800 }
 const container: Bounds = { top: 0, left: 0, width: 400,  height: 300 }
+const offset: Bounds    = { top: 100, left: 200, width: 400, height: 300 }
 const margin = 12
 
 describe('clampWindowPosition', () => {
@@ -54,6 +55,37 @@ describe('clampWindowPosition', () => {
       const oversized = { width: 5000, height: 5000 }
       const desired = { top: 200, left: 200 }
       expect(clampWindowPosition(desired, oversized, container, margin)).toEqual({ left: margin, top: margin })
+   })
+
+   describe('offset box (nonzero origin)', () => {
+      const size = { width: 100, height: 80 }
+
+      it('leaves a fully-inside position unchanged', () => {
+         const position = { top: 150, left: 260 }
+         expect(clampWindowPosition(position, size, offset, margin)).toEqual(position)
+      })
+
+      it('clamps a past-far-edge position to origin + extent - size - margin', () => {
+         expect(clampWindowPosition({ top: 100000, left: 100000 }, size, offset, margin)).toEqual({
+            left: offset.left + offset.width  - size.width  - margin,
+            top:  offset.top  + offset.height - size.height - margin,
+         })
+      })
+
+      it('floors a before-near-edge position at origin + margin', () => {
+         expect(clampWindowPosition({ top: -500, left: -500 }, size, offset, margin)).toEqual({
+            left: offset.left + margin,
+            top:  offset.top  + margin,
+         })
+      })
+
+      it('floors an oversized window at origin + margin', () => {
+         const oversized = { width: 5000, height: 5000 }
+         expect(clampWindowPosition({ top: 300, left: 300 }, oversized, offset, margin)).toEqual({
+            left: offset.left + margin,
+            top:  offset.top  + margin,
+         })
+      })
    })
 })
 
@@ -101,5 +133,15 @@ describe('clampWindowSize', () => {
       const position = { top: container.height - 20, left: container.width - 20 }
       const desired = { width: 500, height: 500 }
       expect(clampWindowSize(desired, position, minSize, maxSize, container, margin)).toEqual(minSize)
+   })
+
+   it('caps the size at the offset box far edge (origin + extent - position - margin)', () => {
+      // Position so the cap lands above min, isolating the far-edge behavior from the min floor.
+      const position = { top: 258, left: 438 }
+      const desired = { width: 100000, height: 100000 }
+      expect(clampWindowSize(desired, position, minSize, maxSize, offset, margin)).toEqual({
+         width:  offset.left + offset.width  - position.left - margin,
+         height: offset.top  + offset.height - position.top  - margin,
+      })
    })
 })
