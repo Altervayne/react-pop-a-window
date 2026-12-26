@@ -205,6 +205,51 @@ describe('windowRegistry fallback with an opted-out window', () => {
    })
 })
 
+describe("windowRegistry 'inside' mode", () => {
+   it('closes on a target inside its root', () => {
+      const a = addWindow('inside')
+      const child = document.createElement('button')
+      a.root.appendChild(child)
+      escapeOn(child)
+      expect(a.close).toHaveBeenCalledTimes(1)
+   })
+
+   it('ignores an Escape outside, even as the last active or the only window', () => {
+      const only = addWindow('inside')
+      markActive(only.root)
+      const event = escapeOn(document.body)
+      expect(only.close).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(false)
+   })
+
+   it("does not swallow an outside Escape meant for a true window", () => {
+      const closable = addWindow(true)
+      const inside = addWindow('inside')
+      markActive(closable.root)
+      markActive(inside.root)
+      markActive(closable.root)
+      escapeOn(document.body)
+      expect(closable.close).toHaveBeenCalledTimes(1)
+      expect(inside.close).not.toHaveBeenCalled()
+   })
+
+   it('leaves an inside parent open for an Escape in a nested child', () => {
+      const parent = addWindow('inside')
+      const child = addWindow(true, parent.root)
+      escapeOn(child.root)
+      expect(child.close).toHaveBeenCalledTimes(1)
+      expect(parent.close).not.toHaveBeenCalled()
+   })
+
+   it("closes an 'always' window beside it", () => {
+      const always = addWindow('always')
+      const inside = addWindow('inside')
+      escapeOn(inside.root)
+      expect(always.close).toHaveBeenCalledTimes(1)
+      expect(inside.close).toHaveBeenCalledTimes(1)
+   })
+})
+
 describe('windowRegistry ime composition', () => {
    const cancels: Array<[string, KeyboardEventInit]> = [
       ['isComposing', { isComposing: true }],

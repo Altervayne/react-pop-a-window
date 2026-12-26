@@ -92,6 +92,15 @@ describe('PopAWindow Escape', () => {
       expect(closeB).toHaveBeenCalledTimes(1)
    })
 
+   it("closes an 'inside' window only for an Escape inside it", () => {
+      const onClose = vi.fn()
+      render(<PopAWindow title="A" initialPosition={{ top: 0, left: 0 }} escapeCloses="inside" onClose={onClose}>a</PopAWindow>)
+      pressEscape()
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+      expect(onClose).toHaveBeenCalledTimes(1)
+   })
+
    it('does not close when an inner handler already prevented the default', () => {
       const onClose = vi.fn()
       render(

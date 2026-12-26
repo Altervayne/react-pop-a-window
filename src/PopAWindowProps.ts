@@ -45,10 +45,13 @@ export interface PopAWindowProps {
    /** Move focus into the window on open, restoring the previously-focused element on close. Off for a
     *  window that must leave an underlying field focused. */
    focusOnOpen?: boolean
-   /** Whether the Escape key closes the window. `true` closes it when the key lands inside it, or when it
-    *  is the last-activated window and the key lands outside every window. `'always'` closes it on any
-    *  Escape. An Escape whose default is already prevented closes nothing. */
-   escapeCloses?: boolean | 'always'
+   /** Whether the Escape key closes the window. An Escape whose default is already prevented closes nothing.
+    *  - `true`: closes when the key lands inside it, or when it is the last-activated window and the key
+    *    lands outside every window.
+    *  - `false`: never closes on Escape.
+    *  - `'always'`: closes on any Escape.
+    *  - `'inside'`: closes only when the key lands inside it, never on an Escape from outside. */
+   escapeCloses?: boolean | 'always' | 'inside'
    /** Fires on every pointerdown or focus inside the window (not inside a child window). */
    onActivate?: () => void
    /** Adds the `paw-window-active` class to the root. */

@@ -11,8 +11,12 @@
 // # TYPES #
 // #########
 
-/** `true`: closes when it is the resolved window. `'always'`: closes on any unhandled Escape. `false`: never. */
-export type EscapeMode = boolean | 'always'
+/**
+ * `true`: closes when it is the resolved window, including the outside fallback. `'inside'`: closes only
+ * when the key lands inside it and it is the deepest window there. `'always'`: closes on any unhandled
+ * Escape. `false`: never.
+ */
+export type EscapeMode = boolean | 'always' | 'inside'
 
 export interface WindowRegistryEntry {
    /** The window root element. */
@@ -73,7 +77,8 @@ function handleKeyDown(event: KeyboardEvent): void {
    const resolved = resolveEntry(event.target)
    const closing = entries.filter(entry => {
       const mode = entry.getMode()
-      return mode === 'always' || (mode === true && entry === resolved)
+      // An 'inside' window never takes the fallback, so an outside key never resolves to it.
+      return mode === 'always' || (entry === resolved && mode !== false)
    })
    if (closing.length === 0) return
    // Handled: keep the key from also reaching the surface underneath.
