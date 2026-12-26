@@ -5,10 +5,10 @@ import { describe, it, expect } from 'vitest'
 import { computeAnchoredPosition } from './placement'
 import type { Bounds, WindowSize } from './types'
 
-// A DOMRect stand-in: the helper reads top/left/right/width/height only, so a plain box cast to
-// DOMRect is enough (node has no DOMRect global). right/bottom are derived to stay self-consistent.
-function rect(left: number, top: number, width: number, height: number): DOMRect {
-   return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top } as DOMRect
+// A plain rect with the five values the helper reads (node has no DOMRect global); right is derived
+// to stay self-consistent.
+function rect(left: number, top: number, width: number, height: number) {
+   return { left, top, width, height, right: left + width }
 }
 
 const SIZE: WindowSize = { width: 460, height: 540 }
@@ -77,5 +77,11 @@ describe('computeAnchoredPosition', () => {
       const anchor = rect(100, 120, 40, 40)
       const pos = computeAnchoredPosition(anchor, SIZE, VIEWPORT, { gap: 40 })
       expect(pos.left).toBe(140 + 40)
+   })
+
+   it('accepts a DOMRect-typed anchor', () => {
+      // Typed as DOMRect so the typecheck proves a real DOMRect is assignable.
+      const anchor = { ...rect(100, 120, 40, 40), bottom: 160, x: 100, y: 120, toJSON: () => ({}) } as DOMRect
+      expect(computeAnchoredPosition(anchor, SIZE, VIEWPORT).left).toBe(140 + 16)
    })
 })

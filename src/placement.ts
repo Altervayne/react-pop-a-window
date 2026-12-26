@@ -33,18 +33,21 @@ interface AnchoredPositionOptions {
    margin?: number
 }
 
+/** The rect values placement reads; a DOMRect satisfies it, so does a plain object. */
+type AnchorRect = Pick<DOMRect, 'top' | 'left' | 'right' | 'width' | 'height'>
+
 // ###########
 // # HELPER  #
 // ###########
 
 /**
- * Place a window beside `anchor`: to the anchor's right when the window fits there, else to its left.
+ * Place a window beside `anchor` (a DOMRect or any object with top, left, right, width, height):to the anchor's right when the window fits there, else to its left.
  * A degenerate anchor (a zero-size rect, e.g. a ref that never measured) falls back to centered. The
  * result is clamped fully inside `bounds`.
  */
 export function computeAnchoredPosition(
-   anchor: DOMRect,
-   size:   WindowSize,
+   anchor: AnchorRect,
+   size:  WindowSize,
    bounds: Bounds,
    opts:   AnchoredPositionOptions = {},
 ): WindowPosition {
