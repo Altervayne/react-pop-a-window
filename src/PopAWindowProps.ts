@@ -69,7 +69,7 @@ export interface PopAWindowProps {
     *  - `'always'`: closes on any Escape.
     *  - `'inside'`: closes only when the key lands inside it, never on an Escape from outside. */
    escapeCloses?: boolean | 'always' | 'inside'
-   /** Fires on every pointerdown or focus inside the window (not inside a child window). */
+   /** Fires once when the window opens, and on every pointerdown or focus inside it (not inside a child window). */
    onActivate?: () => void
    /** Fires once when a pointerdown or focus lands outside the window after it was activated. The old window
     *  reports before the new one's `onActivate`. Closing or unmounting does not fire it, a click in a
@@ -81,7 +81,7 @@ export interface PopAWindowProps {
    sheetFallback?: boolean
    /** Viewport width below which the sheet fallback kicks in. */
    sheetBreakpoint?: number
-   /** Called once on mount, and when a move / resize gesture ends with a geometry different from the last settled one; carries the geometry + corners, for callers that persist it. */
+   /** Called once on mount, with the geometry after the shrink-to-fit (so do not blindly overwrite a saved size with it), and when a move / resize gesture ends with a geometry different from the last settled one; carries the geometry + corners, for callers that persist it. */
    onGeometryCommit?: (geometry: WindowGeometry, corners: WindowCorners) => void
    /** Overrides the close glyph. Defaults to a built-in inline X. */
    closeIcon?: ReactNode

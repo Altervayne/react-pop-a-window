@@ -142,7 +142,8 @@ export function registerWindow(entry: WindowRegistryEntry): { unregister: () => 
 
 /**
  * Moves the window with this root to the end of the activation order, which ranks the Escape fallback, and
- * makes it the active window. Leaving a window never changes the order.
+ * makes it the active window. A different window that was active deactivates first. Leaving a window never
+ * changes the order.
  */
 export function markActive(root: HTMLElement): void {
    const entry = entries.find(candidate => candidate.root === root)
@@ -150,5 +151,9 @@ export function markActive(root: HTMLElement): void {
    const index = activationOrder.indexOf(entry)
    if (index !== -1) activationOrder.splice(index, 1)
    activationOrder.push(entry)
+   // A programmatic activation (a window opening) has no pointer event for handleLeave to react to, so the
+   // previous active window deactivates here, cleared first like handleLeave so a re-entrant call cannot repeat it.
+   const previous = activeEntry
    activeEntry = entry
+   if (previous && previous !== entry) previous.deactivate?.()
 }

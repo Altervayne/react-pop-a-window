@@ -174,6 +174,28 @@ describe('windowRegistry deactivation', () => {
       expect(a.deactivate).not.toHaveBeenCalled()
    })
 
+   it('deactivates the previous active window once when another is marked active', () => {
+      const a = addTracked()
+      const b = addTracked()
+      const order: string[] = []
+      a.deactivate.mockImplementation(() => order.push('A-'))
+      b.deactivate.mockImplementation(() => order.push('B-'))
+      markActive(a.root)
+      markActive(b.root)
+      expect(order).toEqual(['A-'])
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      expect(order).toEqual(['A-', 'B-'])
+   })
+
+   it('fires nothing for the previous window when it unregistered before the next is marked', () => {
+      const a = addTracked()
+      const b = addTracked()
+      markActive(a.root)
+      handles[handles.length - 2].unregister()
+      markActive(b.root)
+      expect(a.deactivate).not.toHaveBeenCalled()
+   })
+
    it('clears the active window before calling, so a re-entrant event fires once', () => {
       const a = addTracked()
       a.deactivate.mockImplementation(() => document.body.dispatchEvent(new Event('focusin', { bubbles: true })))

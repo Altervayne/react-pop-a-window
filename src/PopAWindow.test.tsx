@@ -402,6 +402,7 @@ describe('PopAWindow stopPointerPropagation', () => {
             </PopAWindow>
          </div>,
       )
+      onActivate.mockClear()
       fireEvent.pointerDown(screen.getByText('inner'))
       expect(onActivate).toHaveBeenCalledTimes(1)
       fireEvent.pointerDown(screen.getByText('page'))
@@ -415,6 +416,7 @@ describe('PopAWindow activation', () => {
    it('fires onActivate on a pointerdown inside the window', () => {
       const onActivate = vi.fn()
       render(<PopAWindow {...base} title="A" onActivate={onActivate}><button>inner</button></PopAWindow>)
+      onActivate.mockClear()
       fireEvent.pointerDown(screen.getByText('inner'))
       expect(onActivate).toHaveBeenCalledTimes(1)
    })
@@ -422,6 +424,7 @@ describe('PopAWindow activation', () => {
    it('fires onActivate on focus inside the window', () => {
       const onActivate = vi.fn()
       render(<PopAWindow {...base} title="A" onActivate={onActivate}><button>inner</button></PopAWindow>)
+      onActivate.mockClear()
       screen.getByText('inner').focus()
       expect(onActivate).toHaveBeenCalledTimes(1)
    })
@@ -434,6 +437,8 @@ describe('PopAWindow activation', () => {
             <PopAWindow {...base} title="Child" onActivate={onChild}>child</PopAWindow>
          </PopAWindow>,
       )
+      onParent.mockClear()
+      onChild.mockClear()
       fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Child' }))
       expect(onChild).toHaveBeenCalledTimes(1)
       expect(onParent).not.toHaveBeenCalled()
@@ -464,7 +469,7 @@ describe('PopAWindow deactivation', () => {
       expect(onDeactivate).toHaveBeenCalledTimes(1)
    })
 
-   it('fires nothing for a window that was never activated', () => {
+   it('fires once for a window nobody touched, because opening activated it', () => {
       const onDeactivate = vi.fn()
       render(
          <div>
@@ -473,7 +478,7 @@ describe('PopAWindow deactivation', () => {
          </div>,
       )
       fireEvent.pointerDown(screen.getByText('page'))
-      expect(onDeactivate).not.toHaveBeenCalled()
+      expect(onDeactivate).toHaveBeenCalledTimes(1)
    })
 
    it("reports A's deactivate before B's activate when moving between windows", () => {
@@ -485,8 +490,9 @@ describe('PopAWindow deactivation', () => {
          </div>,
       )
       fireEvent.pointerDown(screen.getByRole('dialog', { name: 'A' }))
+      calls.length = 0
       fireEvent.pointerDown(screen.getByRole('dialog', { name: 'B' }))
-      expect(calls).toEqual(['A+', 'A-', 'B+'])
+      expect(calls).toEqual(['A-', 'B+'])
    })
 
    it('fires nothing when the user moves inside the window', () => {
@@ -511,6 +517,8 @@ describe('PopAWindow deactivation', () => {
             <PopAWindow {...base} title="Child" onDeactivate={onChild}>child</PopAWindow>
          </PopAWindow>,
       )
+      onParent.mockClear()
+      onChild.mockClear()
       fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Parent' }))
       fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Child' }))
       expect(onParent).toHaveBeenCalledTimes(1)
@@ -540,6 +548,74 @@ describe('PopAWindow deactivation', () => {
       fireEvent.pointerDown(document.body)
       expect(first).not.toHaveBeenCalled()
       expect(second).toHaveBeenCalledTimes(1)
+   })
+})
+
+describe('PopAWindow activation on open', () => {
+   const base = { initialPosition: { top: 0, left: 0 }, onClose: () => {} }
+
+   it('fires onActivate once on open without focusOnOpen, also under StrictMode', () => {
+      const onActivate = vi.fn()
+      render(<StrictMode><PopAWindow {...base} focusOnOpen={false} title="A" onActivate={onActivate}>a</PopAWindow></StrictMode>)
+      expect(onActivate).toHaveBeenCalledTimes(1)
+   })
+
+   it('fires onActivate once on open with the default focusOnOpen', () => {
+      const onActivate = vi.fn()
+      render(<PopAWindow {...base} title="A" onActivate={onActivate}>a</PopAWindow>)
+      expect(onActivate).toHaveBeenCalledTimes(1)
+   })
+
+   it("reports A's deactivate when an untouched B opens, then B's activate", () => {
+      const calls: string[] = []
+      const a = <PopAWindow {...base} focusOnOpen={false} title="A" onActivate={() => calls.push('A+')} onDeactivate={() => calls.push('A-')}>a</PopAWindow>
+      const { rerender } = render(a)
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'A' }))
+      calls.length = 0
+      rerender(
+         <>
+            {a}
+            <PopAWindow {...base} focusOnOpen={false} title="B" onActivate={() => calls.push('B+')} onDeactivate={() => calls.push('B-')}>b</PopAWindow>
+         </>,
+      )
+      expect(calls).toEqual(['A-', 'B+'])
+   })
+
+   it('fires onDeactivate for an untouched window on a page pointerdown right after opening', () => {
+      const onDeactivate = vi.fn()
+      render(
+         <div>
+            <button>page</button>
+            <PopAWindow {...base} focusOnOpen={false} title="B" onDeactivate={onDeactivate}>b</PopAWindow>
+         </div>,
+      )
+      fireEvent.pointerDown(screen.getByText('page'))
+      expect(onDeactivate).toHaveBeenCalledTimes(1)
+   })
+
+   it('closes the newly opened window on an outside Escape, not the touched one before it', () => {
+      const closeA = vi.fn()
+      const closeB = vi.fn()
+      const a = <PopAWindow {...base} focusOnOpen={false} title="A" onClose={closeA}>a</PopAWindow>
+      const { rerender } = render(a)
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'A' }))
+      rerender(
+         <>
+            {a}
+            <PopAWindow {...base} focusOnOpen={false} title="B" onClose={closeB}>b</PopAWindow>
+         </>,
+      )
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(closeB).toHaveBeenCalledTimes(1)
+      expect(closeA).not.toHaveBeenCalled()
+   })
+
+   it('fires no onDeactivate when a window that opened active unmounts', () => {
+      const onDeactivate = vi.fn()
+      const { unmount } = render(<PopAWindow {...base} focusOnOpen={false} title="A" onDeactivate={onDeactivate}>a</PopAWindow>)
+      unmount()
+      fireEvent.pointerDown(document.body)
+      expect(onDeactivate).not.toHaveBeenCalled()
    })
 })
 

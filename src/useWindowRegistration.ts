@@ -20,6 +20,8 @@ interface WindowRegistrationOptions {
    onClose: () => void
    onActivate?: () => void
    onDeactivate?: () => void
+   /** Read live. A window that does not take focus on open still counts as activated by opening. */
+   focusOnOpen: boolean
 }
 
 /**
@@ -29,6 +31,8 @@ interface WindowRegistrationOptions {
 export function useWindowRegistration(rootRef: RefObject<HTMLElement | null>, options: WindowRegistrationOptions): void {
    const latest = useRef(options)
    latest.current = options
+   // Survives the StrictMode mount, cleanup, mount, so the open activation reports onActivate once.
+   const reportedOpen = useRef(false)
 
    useEffect(() => {
       const root = rootRef.current
@@ -49,6 +53,15 @@ export function useWindowRegistration(rootRef: RefObject<HTMLElement | null>, op
       // Capture, so a child that stops pointerdown propagation still activates the window.
       root.addEventListener('pointerdown', activate, true)
       root.addEventListener('focusin', activate)
+
+      // With focusOnOpen the opening focus runs `activate` itself; otherwise opening activates here.
+      if (!latest.current.focusOnOpen) {
+         markActive(root)
+         if (!reportedOpen.current) {
+            reportedOpen.current = true
+            latest.current.onActivate?.()
+         }
+      }
       return () => {
          root.removeEventListener('pointerdown', activate, true)
          root.removeEventListener('focusin', activate)

@@ -103,8 +103,9 @@ function PopAWindowImpl({
    const windowRef = useRef<HTMLDivElement>(null)
    const mergedRef = useMemo(() => mergeRefs(windowRef, forwardedRef), [forwardedRef])
 
-   // Registered before the focus effect so the focus-on-open counts as an activation.
-   useWindowRegistration(windowRef, { escapeCloses, onClose, onActivate, onDeactivate })
+   // Registered before the focus effect so the focus-on-open counts as an activation; without it, opening
+   // activates inside the hook.
+   useWindowRegistration(windowRef, { escapeCloses, onClose, onActivate, onDeactivate, focusOnOpen })
 
    // Focus moves into the window on open; the previously-focused element is restored on close.
    // Non-modal, so no focus trap. Skipped entirely when focusOnOpen is false.

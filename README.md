@@ -150,7 +150,7 @@ PopAWindowProvider + usePopAWindow   (optional coordinator)   <- who is open
 | `sheetFallback` | `boolean` | no | `true` | Degrade to a near-full-screen sheet below `sheetBreakpoint`. |
 | `sheetBreakpoint` | `number` | no | `640` | Viewport width below which the sheet kicks in. |
 | `onGeometryChange` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires live on every move/resize tick, on `setPosition`, and on each re-clamp, with the current geometry and its four corners. The controlled-feedback channel and a live readout; fires in controlled and uncontrolled mode. |
-| `onGeometryCommit` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires once on mount, and again when a move/resize gesture ends at a geometry different from the last settled one, with that geometry and its four corners. A click on the title bar that moves nothing does not fire it. |
+| `onGeometryCommit` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires once on mount, and again when a move/resize gesture ends at a geometry different from the last settled one, with that geometry and its four corners. A click on the title bar that moves nothing does not fire it. The mount call carries the geometry after the shrink-to-fit, so a consumer that persists on commit should not blindly overwrite the user's saved size with it. |
 | `icon` | `ReactNode` | no | - | Leading icon in the title bar. |
 | `headerActions` | `ReactNode` | no | - | Custom controls rendered between the title and the close button. |
 | `closeIcon` | `ReactNode` | no | built-in inline X | Overrides the close glyph. |
@@ -213,13 +213,14 @@ earlier behavior, where one Escape closed them all.
 
 ### Activation and deactivation
 
-A window is active from the first pointerdown or focus inside it, and the focus
-it takes on open counts. `onActivate` fires on every such event, and `active`
+A window is active from the first pointerdown or focus inside it, and opening a window
+counts, whether or not `focusOnOpen` is set: `onActivate` fires once on open and the
+previous window gets `onDeactivate`. `onActivate` fires on every such event, and `active`
 only styles (see Theming). `onDeactivate` is the other half: it fires once, when
 the active window sees a pointerdown or focus that lands outside its root.
 
-- It pairs with activation. It never fires before a window was activated (a
-  `focusOnOpen={false}` window nobody has touched stays silent), and never twice
+- It pairs with activation. It never fires before a window was activated (opening
+  counts, so even an untouched window fires when the user leaves it), and never twice
   in a row. Moving the pointer or focus around inside the window fires nothing.
 - Moving from window A to window B calls A's `onDeactivate`, then B's
   `onActivate`.
