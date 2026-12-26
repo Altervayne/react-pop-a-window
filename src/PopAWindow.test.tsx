@@ -439,3 +439,55 @@ describe('PopAWindow deactivation', () => {
       expect(second).toHaveBeenCalledTimes(1)
    })
 })
+
+describe('PopAWindow classNames', () => {
+   const base = { title: 'A', initialPosition: { top: 0, left: 0 }, onClose: () => {} }
+
+   it('keeps every part class string unchanged without the prop', () => {
+      render(<PopAWindow {...base} icon={<i />}>body</PopAWindow>)
+      const root = screen.getByRole('dialog')
+      expect(root.className).toBe('paw-window')
+      expect(root.querySelector('.paw-window-titlebar')?.className).toBe('paw-window-titlebar')
+      expect(root.querySelector('.paw-window-icon')?.className).toBe('paw-window-icon')
+      expect(root.querySelector('.paw-window-title')?.className).toBe('paw-window-title')
+      expect(root.querySelector('.paw-window-close')?.className).toBe('paw-window-close')
+      expect(root.querySelector('.paw-window-body')?.className).toBe('paw-window-body')
+      expect(screen.getByRole('separator').className).toBe('paw-window-resize')
+   })
+
+   it('adds each key beside its paw class', () => {
+      render(
+         <PopAWindow
+            {...base}
+            icon={<i />}
+            classNames={{ titleBar: 'tb', icon: 'ic', title: 'ti', closeButton: 'cb', body: 'bo', resizeGrip: 'rg' }}
+         >body</PopAWindow>,
+      )
+      const root = screen.getByRole('dialog')
+      expect(root.querySelector('.paw-window-titlebar')?.className).toBe('paw-window-titlebar tb')
+      expect(root.querySelector('.paw-window-icon')?.className).toBe('paw-window-icon ic')
+      expect(root.querySelector('.paw-window-title')?.className).toBe('paw-window-title ti')
+      expect(root.querySelector('.paw-window-close')?.className).toBe('paw-window-close cb')
+      expect(root.querySelector('.paw-window-body')?.className).toBe('paw-window-body bo')
+      expect(screen.getByRole('separator').className).toBe('paw-window-resize rg')
+   })
+
+   it('adds classNames.body to a custom bodyClassName, which still replaces the base class', () => {
+      render(<PopAWindow {...base} bodyClassName="mine" classNames={{ body: 'extra' }}>body</PopAWindow>)
+      const body = screen.getByText('body')
+      expect(body.className).toBe('mine extra')
+   })
+
+   it('renders the icon part only when icon is set', () => {
+      const { container, unmount } = render(<PopAWindow {...base} classNames={{ icon: 'ic' }}>body</PopAWindow>)
+      expect(container.ownerDocument.querySelector('.paw-window-icon')).toBeNull()
+      unmount()
+      render(<PopAWindow {...base} icon={<i />} classNames={{ icon: 'ic' }}>body</PopAWindow>)
+      expect(document.querySelector('.paw-window-icon.ic')).not.toBeNull()
+   })
+
+   it('keeps className on the root beside the state classes', () => {
+      render(<PopAWindow {...base} className="mine" dimmed animateIn={false} classNames={{ body: 'bo' }}>body</PopAWindow>)
+      expect(screen.getByRole('dialog').className).toBe('paw-window paw-window-no-anim paw-window-dimmed mine')
+   })
+})

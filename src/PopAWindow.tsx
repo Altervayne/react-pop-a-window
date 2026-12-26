@@ -24,8 +24,8 @@ import { fitInitialGeometry } from './clamp'
 import { composeHandlers, mergeRefs } from './rootProps'
 
 // -- Props Imports --
-import type { PopAWindowProps } from './PopAWindowProps'
-export type { PopAWindowProps }
+import type { PopAWindowProps, PopAWindowClassNames } from './PopAWindowProps'
+export type { PopAWindowProps, PopAWindowClassNames }
 
 // #############
 // # CONSTANTS #
@@ -43,6 +43,11 @@ const DEFAULT_CLOSE_ICON: ReactNode = (
    </svg>
 )
 
+// Joins the truthy class strings with a space.
+function cx(...parts: Array<string | false | null | undefined>): string {
+   return parts.filter(Boolean).join(' ')
+}
+
 // #############
 // # COMPONENT #
 // #############
@@ -53,7 +58,7 @@ function PopAWindowImpl({
    minSize = { width: 320, height: 240 },
    maxSize = { width: 920, height: 860 },
    margin = 12, resizable = true,
-   headerActions, bodyClassName = 'paw-window-body',
+   headerActions, bodyClassName = 'paw-window-body', classNames,
    focusOnOpen = true, escapeCloses = true,
    sheetFallback = true, sheetBreakpoint = 640,
    onGeometryCommit, closeIcon = DEFAULT_CLOSE_ICON,
@@ -139,14 +144,14 @@ function PopAWindowImpl({
          role="dialog"
          aria-modal="false"
          aria-label={title}
-         className={[
+         className={cx(
             'paw-window',
-            isSheet ? 'paw-window-sheet' : '',
-            animateIn ? '' : 'paw-window-no-anim',
-            dimmed ? 'paw-window-dimmed' : '',
-            active ? 'paw-window-active' : '',
-            className ?? '',
-         ].filter(Boolean).join(' ')}
+            isSheet && 'paw-window-sheet',
+            !animateIn && 'paw-window-no-anim',
+            dimmed && 'paw-window-dimmed',
+            active && 'paw-window-active',
+            className,
+         )}
          style={windowStyle}
          onContextMenu={composeHandlers(
             rootProps?.onContextMenu,
@@ -154,13 +159,13 @@ function PopAWindowImpl({
          )}
       >
          {/* Title bar = the drag handle (inert in sheet mode). */}
-         <div className="paw-window-titlebar" {...(isSheet ? {} : drag.titleBarProps)}>
-            {icon && <span className="paw-window-icon">{icon}</span>}
-            <span className="paw-window-title">{title}</span>
+         <div className={cx('paw-window-titlebar', classNames?.titleBar)} {...(isSheet ? {} : drag.titleBarProps)}>
+            {icon && <span className={cx('paw-window-icon', classNames?.icon)}>{icon}</span>}
+            <span className={cx('paw-window-title', classNames?.title)}>{title}</span>
             {headerActions}
             <button
                type="button"
-               className="paw-window-close"
+               className={cx('paw-window-close', classNames?.closeButton)}
                aria-label={closeLabel}
                title={closeLabel}
                onClick={onClose}
@@ -170,14 +175,14 @@ function PopAWindowImpl({
          </div>
 
          {/* Body: the consumer's content; scrolls or not per bodyClassName. */}
-         <div className={bodyClassName}>
+         <div className={cx(bodyClassName, classNames?.body)}>
             {children}
          </div>
 
          {/* Bottom-right resize grip (hidden in sheet mode and when not resizable). */}
          {!isSheet && resizable && (
             <div
-               className="paw-window-resize"
+               className={cx('paw-window-resize', classNames?.resizeGrip)}
                role="separator"
                aria-label={resizeLabel}
                {...drag.resizeHandleProps}

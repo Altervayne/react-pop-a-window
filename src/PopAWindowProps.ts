@@ -8,6 +8,17 @@ import type { PopAWindowRootProps } from './rootProps'
 // -- Type Imports --
 import type { WindowPosition, WindowSize, WindowGeometry, WindowCorners } from './types'
 
+/** Consumer classes added to each part of the window, beside the part's own `paw-*` class. */
+export interface PopAWindowClassNames {
+   titleBar?: string
+   icon?: string
+   title?: string
+   closeButton?: string
+   /** Added to the body's class, whether that is the default or a `bodyClassName`. */
+   body?: string
+   resizeGrip?: string
+}
+
 export interface PopAWindowProps {
    /** Title-bar label + the accessible name of the window. */
    title: string
@@ -39,9 +50,11 @@ export interface PopAWindowProps {
     *  its own pointer handlers (a non-interactive drag handle should stopPropagation so it never starts a
     *  title-bar drag; a button already bails out of the drag on its own). */
    headerActions?: ReactNode
-   /** Class for the body wrapper. Defaults to the padded / scrolling body; content that owns its own
-    *  scroll passes a bare variant. */
+   /** Class for the body wrapper. Replaces the base `paw-window-body` class (padded / scrolling); content
+    *  that owns its own scroll passes a bare variant. `classNames.body` is added on top of it. */
    bodyClassName?: string
+   /** Extra classes for the window's parts. Each one is added to the part's `paw-*` class. */
+   classNames?: PopAWindowClassNames
    /** Move focus into the window on open, restoring the previously-focused element on close. Off for a
     *  window that must leave an underlying field focused. */
    focusOnOpen?: boolean

@@ -16,7 +16,7 @@ export { computeAnchoredPosition } from './placement'
 export { cornersOf } from './corners'
 
 // -- Types --
-export type { PopAWindowProps } from './PopAWindow'
+export type { PopAWindowProps, PopAWindowClassNames } from './PopAWindow'
 export type { PopAWindowRootProps } from './rootProps'
 export type { PopAWindowLayerProps } from './PopAWindowLayer'
 export type { PopAWindowProviderProps, UsePopAWindow } from './manager'
