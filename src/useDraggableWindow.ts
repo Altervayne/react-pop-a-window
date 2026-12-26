@@ -1,17 +1,20 @@
 /* eslint-disable react-hooks/refs -- sticky latest-state ref is assigned during render (the
-   sanctioned pattern) so the resize listeners and the emit path read current effective values
+   sanctioned pattern) so the re-clamp and the emit path read current effective values
    without stale closures or extra effect deps. */
 
 // -- React Imports --
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 
 // -- Corner Imports --
 import { cornersOf } from './corners'
 
 // -- Clamp Imports --
-import { clampWindowPosition, clampWindowSize } from './clamp'
+import { clampWindowPosition, clampWindowSize, fitWindowSize } from './clamp'
 export { clampWindowPosition, clampWindowSize }
+
+// -- Hook Imports --
+import { useReclamp } from './useReclamp'
 
 // -- Type Imports --
 import type { WindowPosition, WindowSize, WindowGeometry, WindowCorners, Bounds } from './types'
@@ -23,36 +26,42 @@ import type { WindowPosition, WindowSize, WindowGeometry, WindowCorners, Bounds 
 interface UseDraggableWindowOptions {
    /** Initial top/left, already clamped by the caller (from an anchor rect, a stored placement, etc.). */
    initialPosition: WindowPosition
-   /** Initial width/height of the window body. */
+   /** Initial width/height of the window, used as given; the first re-clamp fits it to the bounds. */
    initialSize: WindowSize
    /** Controlled top/left. When set, the prop is the source of truth and drags emit instead of setting state. */
    position?: WindowPosition
-   /** Controlled width/height. When set, the prop is the source of truth and resizes emit instead of setting state. */
+   /** Controlled width/height. When set, the prop is the source of truth and resizes emit instead of setting state.
+    *  Never altered here: a re-clamp emits the fitted size for the consumer to apply. */
    size?: WindowSize
    /** Fires live on every move / resize tick, on setPosition, and on each re-clamp, with the new geometry + corners. */
    onGeometryChange?: (geometry: WindowGeometry, corners: WindowCorners) => void
-   /** Smallest the window may be resized to. */
+   /** Smallest the window may be resized to, by a drag or by a re-clamp. */
    minSize: WindowSize
    /** Largest the window may be resized to (also capped by the remaining bounds). */
    maxSize: WindowSize
    /**
     * When true, drag + resize are inert (the narrow-viewport sheet fallback disables both). The
-    * hook still tracks position/size so re-enabling keeps the last values.
+    * hook still tracks position/size, and leaves the size unfitted until it is re-enabled.
     */
    disabled: boolean
    /** Edge margin the window is kept inside of; shared with the clamp math. */
    margin: number
    /**
     * Reads the box the window is clamped inside of. Must be referentially stable (the default
-    * singleton and the layer's memoized reader both are) so the resize listener is not
-    * re-subscribed every render. Defaults to the viewport.
+    * singleton and the layer's memoized reader both are). Read only from handlers and effects,
+    * never during render. Defaults to the viewport.
     */
    getBounds?: () => Bounds
    /**
-    * The container re-clamp signal: when it changes, the stored position is re-clamped against the
-    * current bounds. Omit for viewport use, where window.resize drives the re-clamp.
+    * The container re-clamp signal: when it changes, the window is re-clamped against the current
+    * bounds. Omit for viewport use, where window.resize drives the re-clamp.
     */
    boundsVersion?: number
+   /**
+    * Whether a re-clamp shrinks a window larger than the bounds, down to `minSize`. When false only
+    * the position is re-clamped. Defaults to true.
+    */
+   shrinkToBounds?: boolean
 }
 
 interface UseDraggableWindowResult {
@@ -91,11 +100,11 @@ export const readViewportBounds = (): Bounds => ({ top: 0, left: 0, width: windo
  * re-derives top/left through the shared bounds clamp. A resize-drag records the start pointer
  * and size, then grows width/height clamped to min/max and the remaining bounds. Pointer
  * capture (not global document listeners) keeps tracking when the pointer leaves the handle and
- * auto-cleans on pointer-up/cancel. A resize listener re-clamps the stored position so a
- * shrinking box can never strand the window off-screen.
+ * auto-cleans on pointer-up/cancel. When the box changes, a window larger than it shrinks to fit and
+ * the position is pulled back inside, so a shrinking box cannot strand the window off-screen.
  */
 export function useDraggableWindow(options: UseDraggableWindowOptions): UseDraggableWindowResult {
-   const { initialPosition, initialSize, minSize, maxSize, disabled, margin, getBounds = readViewportBounds, boundsVersion, position, size, onGeometryChange } = options
+   const { initialPosition, initialSize, minSize, maxSize, disabled, margin, getBounds = readViewportBounds, boundsVersion, shrinkToBounds = true, position, size, onGeometryChange } = options
 
    // Internal state drives an uncontrolled axis and mirrors the prop of a controlled one (the sync
    // below), so dropping the prop resumes from the last controlled value.
@@ -104,38 +113,43 @@ export function useDraggableWindow(options: UseDraggableWindowOptions): UseDragg
    const [isInteracting, setIsInteracting] = useState(false)
 
    // Per-axis source of truth: the prop when present, else internal state. Every read below - the
-   // pointer handlers, the clamp inputs, the returned surface, both re-clamp effects - uses the
+   // pointer handlers, the clamp inputs, the returned surface, the re-clamp - uses the
    // effective value, so controlled and uncontrolled share one code path.
    const positionControlled = position !== undefined
    const sizeControlled     = size     !== undefined
    const effectivePosition  = positionControlled ? position : internalPosition
    const effectiveSize      = sizeControlled     ? size     : internalSize
 
+   // Last geometry handed to onGeometryChange, seeded to the mount geometry so an in-bounds re-clamp
+   // on mount is a no-op (never a phantom mount tick). The shallow-equal guard in `emit` reads it.
+   const lastEmitted = useRef<WindowGeometry>({ top: initialPosition.top, left: initialPosition.left, width: initialSize.width, height: initialSize.height })
+
    // Mirror each controlled axis into internal state during render, so a released axis never paints
    // a stale value. Compared by value: an inline object with equal numbers writes nothing, and
-   // Object.is keeps a NaN from re-rendering forever.
-   if (positionControlled && !(Object.is(position.top, internalPosition.top) && Object.is(position.left, internalPosition.left)))
+   // Object.is keeps a NaN from re-rendering forever. lastEmitted follows, so after the consumer moves
+   // the window itself, a tick that lands on the previously emitted geometry still reports.
+   if (positionControlled && !(Object.is(position.top, internalPosition.top) && Object.is(position.left, internalPosition.left))) {
       setInternalPosition(position)
-   if (sizeControlled && !(Object.is(size.width, internalSize.width) && Object.is(size.height, internalSize.height)))
+      lastEmitted.current = { ...lastEmitted.current, top: position.top, left: position.left }
+   }
+   if (sizeControlled && !(Object.is(size.width, internalSize.width) && Object.is(size.height, internalSize.height))) {
       setInternalSize(size)
+      lastEmitted.current = { ...lastEmitted.current, width: size.width, height: size.height }
+   }
 
    // Live drag state kept in refs (mutating it must not trigger a re-render).
    const moveOffset   = useRef<{ x: number; y: number } | null>(null)
    const resizeStart  = useRef<{ x: number; y: number; width: number; height: number } | null>(null)
 
    // The spine: a snapshot of the current effective values + config, assigned every render. The
-   // re-clamp effects and the emit path read from it instead of a captured closure, which kills the
-   // stale-closure class and lets the effects keep tiny, stable dep lists.
-   const snapshot = { effectivePosition, effectiveSize, positionControlled, sizeControlled, minSize, maxSize, margin, getBounds, onGeometryChange }
+   // re-clamp and the emit path read from it instead of a captured closure, which kills the
+   // stale-closure class and keeps both callbacks stable.
+   const snapshot = { effectivePosition, effectiveSize, positionControlled, sizeControlled, minSize, margin, disabled, shrinkToBounds, getBounds, onGeometryChange }
    const latest = useRef(snapshot)
    latest.current = snapshot
 
-   // Last geometry handed to onGeometryChange, seeded to the mount geometry so an in-bounds re-clamp
-   // on mount is a no-op (never a phantom mount tick). The shallow-equal guard below reads it.
-   const lastEmitted = useRef<WindowGeometry>({ top: initialPosition.top, left: initialPosition.left, width: initialSize.width, height: initialSize.height })
-
    // Imperative emit - the whole echo-loop defense. Called only from the pointer handlers, setPosition,
-   // and the two re-clamp listeners (never from an effect keyed on position/size, which would fire on a
+   // and the re-clamp (never from an effect keyed on position/size, which would fire on a
    // consumer's feedback re-render and spin). Stable (reads refs only) so effects can depend on it. The
    // shallow-equal guard drops a no-op tick (dragging into a wall) so it cannot bounce back as an
    // identical controlled prop.
@@ -146,35 +160,18 @@ export function useDraggableWindow(options: UseDraggableWindowOptions): UseDragg
       latest.current.onGeometryChange?.(geometry, cornersOf(geometry))
    }, [])
 
-   // Re-clamp on resize so the window can't be left stranded off-screen. Reads the effective values
-   // from `latest`, so `size` is no longer a dep and the listener subscribes once. Uncontrolled ->
-   // pull internal state back inside; both modes -> emit the re-clamped geometry.
-   useEffect(() => {
-      function handleResize() {
-         const { effectivePosition, effectiveSize, positionControlled, margin, getBounds } = latest.current
-         const next = clampWindowPosition(effectivePosition, effectiveSize, getBounds(), margin)
-         if (!positionControlled) setInternalPosition(next)
-         emit({ top: next.top, left: next.left, width: effectiveSize.width, height: effectiveSize.height })
-      }
-      window.addEventListener('resize', handleResize)
-      return () => window.removeEventListener('resize', handleResize)
+   // Fit the size to the whole box first, then the position against the fitted size, so the window slides
+   // to the margin before it loses size. A disabled window keeps its size: the sheet does not use it.
+   const reclamp = useCallback(() => {
+      const { effectivePosition, effectiveSize, positionControlled, sizeControlled, minSize, margin, disabled, shrinkToBounds, getBounds } = latest.current
+      const bounds = getBounds()
+      const nextSize = shrinkToBounds && !disabled ? fitWindowSize(effectiveSize, minSize, bounds, margin) : effectiveSize
+      const nextPosition = clampWindowPosition(effectivePosition, nextSize, bounds, margin)
+      if (!sizeControlled) setInternalSize(nextSize)
+      if (!positionControlled) setInternalPosition(nextPosition)
+      emit({ top: nextPosition.top, left: nextPosition.left, width: nextSize.width, height: nextSize.height })
    }, [emit])
-
-   // Container re-clamp: when the surrounding container resizes it bumps `boundsVersion`, and the stored
-   // position is pulled back inside the (possibly smaller) box. Keyed on boundsVersion ONLY on purpose:
-   // effective size / margin / getBounds are read fresh from `latest` but are deliberately NOT deps, so a
-   // resize-drag (which streams size updates) never triggers this and jerks the window's top-left.
-   // window.resize is handled by the effect above; this covers a container that shrinks without one.
-   useEffect(() => {
-      if (boundsVersion === undefined) return
-      const { effectivePosition, effectiveSize, positionControlled, margin, getBounds } = latest.current
-      const next = clampWindowPosition(effectivePosition, effectiveSize, getBounds(), margin)
-      // Synchronizing to an external size signal is the point here; the guarded early-return keeps
-      // viewport-mode windows out of this entirely.
-      if (!positionControlled) setInternalPosition(next)
-      emit({ top: next.top, left: next.left, width: effectiveSize.width, height: effectiveSize.height })
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [boundsVersion])
+   useReclamp(reclamp, boundsVersion, disabled)
 
    // ============
    //  Move drag

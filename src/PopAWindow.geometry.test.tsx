@@ -22,6 +22,13 @@ afterEach(() => {
    window.innerWidth = ORIGINAL_WIDTH
 })
 
+function resizeViewport(width: number) {
+   act(() => {
+      window.innerWidth = width
+      fireEvent(window, new Event('resize'))
+   })
+}
+
 function mountWindow(props: Partial<React.ComponentProps<typeof PopAWindow>> = {}) {
    const onGeometryCommit = vi.fn()
    render(
@@ -137,12 +144,51 @@ describe('PopAWindow onGeometryCommit', () => {
 })
 
 describe('PopAWindow sizing against the viewport', () => {
-   it('renders an initialSize wider than the viewport as given', () => {
-      // P6 flips this: the window is fitted to the box at mount.
+   it('fits an initialSize wider than the viewport at mount and commits the fitted geometry', () => {
       window.innerWidth = 700
       const { root, onGeometryCommit } = mountWindow({ initialSize: { width: 900, height: 300 } })
+      expect(root.style.width).toBe('676px')
+      expect(root.style.left).toBe('12px')
+      expect(onGeometryCommit).toHaveBeenCalledTimes(1)
+      expect(onGeometryCommit.mock.calls[0][0]).toEqual({ top: 50, left: 12, width: 676, height: 300 })
+   })
+
+   it('leaves an out-of-bounds initialPosition alone when the size fits', () => {
+      const { root } = mountWindow({ initialPosition: { top: 50, left: 5000 }, initialSize: { width: 400, height: 300 } })
+      expect(root.style.left).toBe('5000px')
+   })
+
+   it('leaves a controlled size wider than the viewport as given', () => {
+      window.innerWidth = 700
+      const onGeometryChange = vi.fn()
+      const { root } = mountWindow({ size: { width: 900, height: 300 }, onGeometryChange })
       expect(root.style.width).toBe('900px')
-      expect(onGeometryCommit.mock.calls[0][0]).toMatchObject({ width: 900 })
+      expect(onGeometryChange).not.toHaveBeenCalled()
+   })
+
+   it('keeps the size of a window that is not resizable, at mount and on a resize', () => {
+      window.innerWidth = 700
+      const { root } = mountWindow({ initialSize: { width: 900, height: 300 }, resizable: false })
+      expect(root.style.width).toBe('900px')
+      resizeViewport(680)
+      expect(root.style.width).toBe('900px')
+   })
+
+   it('restores the full size after a resize into the sheet and back', () => {
+      window.innerWidth = 1400
+      const { root } = mountWindow({ initialSize: { width: 900, height: 300 } })
+      resizeViewport(500)
+      expect(root.classList.contains('paw-window-sheet')).toBe(true)
+      resizeViewport(1400)
+      expect(root.classList.contains('paw-window-sheet')).toBe(false)
+      expect(root.style.width).toBe('900px')
+   })
+
+   it('fits a window mounted as a sheet once it leaves the sheet', () => {
+      window.innerWidth = 500
+      const { root } = mountWindow({ initialSize: { width: 900, height: 300 } })
+      resizeViewport(800)
+      expect(root.style.width).toBe('776px')
    })
 
    it('sets the sheet class and renders no inline size below the breakpoint', () => {

@@ -17,6 +17,9 @@ import { usePopAWindowLayer } from './PopAWindowLayer'
 import { useWindowRegistration } from './useWindowRegistration'
 import { useGeometryCommit } from './useGeometryCommit'
 
+// -- Clamp Imports --
+import { fitInitialGeometry } from './clamp'
+
 // -- Root Prop Imports --
 import { composeHandlers, mergeRefs } from './rootProps'
 
@@ -72,9 +75,14 @@ function PopAWindowImpl({
    // No sheet in container mode: the near-full-screen degrade only makes sense against the viewport.
    const isSheet = sheetFallback && isNarrow && positionStrategy === 'fixed'
 
+   // Fitted once, before the first paint, so the mount commit already reports the fitted geometry.
+   const [initial] = useState(() => (size !== undefined || !resizable || isSheet)
+      ? { position: initialPosition, size: initialSize }
+      : fitInitialGeometry(initialPosition, initialSize, minSize, getBounds(), margin))
+
    const drag = useDraggableWindow({
-      initialPosition,
-      initialSize,
+      initialPosition: initial.position,
+      initialSize: initial.size,
       position,
       size,
       onGeometryChange,
@@ -84,6 +92,7 @@ function PopAWindowImpl({
       margin,
       getBounds,
       boundsVersion,
+      shrinkToBounds: resizable,
    })
 
    const windowRef = useRef<HTMLDivElement>(null)

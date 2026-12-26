@@ -35,6 +35,7 @@ interface ProbeProps {
    size?: WindowSize
    boundsVersion?: number
    disabled?: boolean
+   shrinkToBounds?: boolean
 }
 
 // A mutable box the engine reads through a stable getter, so a test can shrink it between renders.
@@ -97,6 +98,11 @@ function endResize(engine: Engine) {
 }
 function fireWindowResize() {
    act(() => { fireEvent(window, new Event('resize')) })
+}
+function resizeBox(engine: Engine, width: number, height: number) {
+   engine.bounds.box.width = width
+   engine.bounds.box.height = height
+   fireWindowResize()
 }
 
 // ###########
@@ -227,6 +233,34 @@ describe('useDraggableWindow controlled axes', () => {
       expect(engine.result.current.size).toEqual({ width: NaN, height: NaN })
    })
 
+   it('emits a first tick that lands on the last emitted geometry after the consumer reset the position', () => {
+      const engine = mountEngine({ position: { top: 100, left: 100 } })
+      startMove(engine, 150, 150)
+      moveTo(engine, 250, 250)
+      engine.rerender({ position: { top: 200, left: 200 } })
+      endMove(engine)
+      engine.rerender({ position: { top: 100, left: 100 } })
+      engine.onGeometryChange.mockClear()
+      startMove(engine, 150, 150)
+      moveTo(engine, 250, 250)
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+      expect(engine.onGeometryChange.mock.calls[0][0]).toMatchObject({ top: 200, left: 200 })
+   })
+
+   it('emits a first tick that lands on the last emitted geometry after the consumer reset the size', () => {
+      const engine = mountEngine({ size: { width: 300, height: 200 } })
+      startResize(engine, 400, 300)
+      resizeTo(engine, 500, 400)
+      engine.rerender({ size: { width: 400, height: 300 } })
+      endResize(engine)
+      engine.rerender({ size: { width: 300, height: 200 } })
+      engine.onGeometryChange.mockClear()
+      startResize(engine, 400, 300)
+      resizeTo(engine, 500, 400)
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+      expect(engine.onGeometryChange.mock.calls[0][0]).toMatchObject({ width: 400, height: 300 })
+   })
+
    it('starts a gesture after release from the kept values', () => {
       const engine = mountEngine({ position: { top: 200, left: 250 }, size: { width: 500, height: 400 } })
       engine.rerender({})
@@ -256,7 +290,7 @@ describe('useDraggableWindow controlled axes', () => {
 // ############
 
 describe('useDraggableWindow re-clamps', () => {
-   it('pulls an uncontrolled position back inside on a window resize and leaves the size alone', () => {
+   it('pulls an uncontrolled position back inside on a window resize and leaves the size alone when it fits', () => {
       const engine = mountEngine({}, makeBounds())
       act(() => engine.result.current.setPosition({ top: 500, left: 600 }))
       engine.onGeometryChange.mockClear()
@@ -269,15 +303,109 @@ describe('useDraggableWindow re-clamps', () => {
       expect(engine.onGeometryChange.mock.calls[0][0]).toEqual({ top: 390, left: 390, width: 300, height: 200 })
    })
 
-   it('keeps a size larger than the box, pinning the position to the margin', () => {
-      // P6 flips the size half: the window shrinks toward the box.
-      const engine = mountEngine({}, makeBounds())
-      engine.bounds.box.width = 200
-      engine.bounds.box.height = 150
-      fireWindowResize()
+   it('shrinks a size larger than the box, pinning the position to the margin', () => {
+      const engine = mountEngine()
+      resizeBox(engine, 200, 150)
+      expect(engine.result.current.size).toEqual({ width: 180, height: 130 })
+      expect(engine.result.current.position).toEqual({ top: 10, left: 10 })
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+      expect(engine.onGeometryChange.mock.calls[0][0]).toEqual({ top: 10, left: 10, width: 180, height: 130 })
+   })
+
+   it('slides the window to the margin before it shrinks', () => {
+      const engine = mountEngine()
+      resizeBox(engine, 320, 800)
+      expect(engine.result.current.position).toEqual({ top: 100, left: 10 })
+      expect(engine.result.current.size).toEqual(INITIAL_SIZE)
+      resizeBox(engine, 319, 800)
+      expect(engine.result.current.position).toEqual({ top: 100, left: 10 })
+      expect(engine.result.current.size).toEqual({ width: 299, height: 200 })
+   })
+
+   it('stops at minSize in a smaller box', () => {
+      const engine = mountEngine()
+      resizeBox(engine, 60, 50)
+      expect(engine.result.current.size).toEqual({ width: 100, height: 100 })
+      expect(engine.result.current.position).toEqual({ top: 10, left: 10 })
+   })
+
+   it('does not grow a shrunk window back', () => {
+      const engine = mountEngine()
+      resizeBox(engine, 200, 150)
+      resizeBox(engine, 1000, 800)
+      expect(engine.result.current.size).toEqual({ width: 180, height: 130 })
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+   })
+
+   it('emits the fitted size once for a controlled size without applying it', () => {
+      const size = { width: 300, height: 200 }
+      const engine = mountEngine({ size })
+      resizeBox(engine, 200, 150)
+      expect(engine.result.current.size).toEqual(size)
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+      expect(engine.onGeometryChange.mock.calls[0][0]).toEqual({ top: 10, left: 10, width: 180, height: 130 })
+      engine.rerender({ size: { width: 180, height: 130 } })
+      expect(engine.result.current.size).toEqual({ width: 180, height: 130 })
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+   })
+
+   it('keeps the size while disabled and fits it once re-enabled', () => {
+      const engine = mountEngine({ disabled: true })
+      resizeBox(engine, 200, 150)
+      expect(engine.result.current.size).toEqual(INITIAL_SIZE)
+      engine.onGeometryChange.mockClear()
+      engine.rerender({ disabled: false })
+      expect(engine.result.current.size).toEqual({ width: 180, height: 130 })
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+   })
+
+   it('does not re-clamp at mount under StrictMode', () => {
+      const engine = mountEngine({}, makeBounds(200, 150), StrictMode)
+      expect(engine.result.current.size).toEqual(INITIAL_SIZE)
+      expect(engine.result.current.position).toEqual(INITIAL_POSITION)
+      expect(engine.onGeometryChange).not.toHaveBeenCalled()
+   })
+
+   it('keeps the size in a box with no extent', () => {
+      const engine = mountEngine({ boundsVersion: 0 })
+      engine.bounds.box.width = 0
+      engine.bounds.box.height = 0
+      engine.rerender({ boundsVersion: 1 })
+      expect(engine.result.current.size).toEqual(INITIAL_SIZE)
+   })
+
+   it('keeps the size when shrinkToBounds is false', () => {
+      const engine = mountEngine({ shrinkToBounds: false })
+      resizeBox(engine, 200, 150)
       expect(engine.result.current.size).toEqual(INITIAL_SIZE)
       expect(engine.result.current.position).toEqual({ top: 10, left: 10 })
-      expect(engine.onGeometryChange.mock.calls[0][0]).toEqual({ top: 10, left: 10, width: 300, height: 200 })
+   })
+
+   it('settles after one re-clamp', () => {
+      const engine = mountEngine()
+      engine.onRender.mockClear()
+      resizeBox(engine, 200, 150)
+      // The resize signal, then the fitted geometry.
+      expect(engine.onRender).toHaveBeenCalledTimes(2)
+   })
+
+   it('never calls a custom getBounds during render', () => {
+      let rendering = false
+      const getBounds = vi.fn((): Bounds => {
+         expect(rendering).toBe(false)
+         return { top: 0, left: 0, width: 200, height: 150 }
+      })
+      const view = renderHook(() => {
+         rendering = true
+         const engine = useDraggableWindow({
+            initialPosition: INITIAL_POSITION, initialSize: INITIAL_SIZE, minSize: { width: 100, height: 100 },
+            maxSize: { width: 900, height: 700 }, margin: 10, disabled: false, getBounds, boundsVersion: 0,
+         })
+         rendering = false
+         return engine
+      })
+      expect(getBounds).toHaveBeenCalled()
+      expect(view.result.current.size).toEqual({ width: 180, height: 130 })
    })
 
    it('emits a controlled position on a window resize without applying it', () => {

@@ -12,7 +12,7 @@ export default tseslint.config(
    reactHooks.configs.flat['recommended-latest'],
    // The window shell, its engine, the clamps, and the Escape registry stay small enough to read in one sitting.
    {
-      files: ['src/PopAWindow.tsx', 'src/windowRegistry.ts', 'src/useWindowRegistration.ts', 'src/useDraggableWindow.ts', 'src/clamp.ts', 'src/useGeometryCommit.ts'],
+      files: ['src/PopAWindow.tsx', 'src/windowRegistry.ts', 'src/useWindowRegistration.ts', 'src/useDraggableWindow.ts', 'src/useReclamp.ts', 'src/clamp.ts', 'src/useGeometryCommit.ts'],
       rules: { 'max-lines': ['error', { max: 300 }] },
    },
 )

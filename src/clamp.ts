@@ -5,7 +5,7 @@ import type { WindowPosition, WindowSize, Bounds } from './types'
 // # PURE MATH #
 // ############
 // These are extracted as pure functions (no DOM, no React) so the clamp logic is unit-testable
-// in isolation. The window drag/resize interaction is just these two applied to pointer state.
+// in isolation. The window drag/resize interaction is just the first two applied to pointer state.
 
 // Two-sided clamp: never past the far edge (Math.min) and never before the near edge (Math.max).
 // The near-edge floor matters because a Math.min-only clamp lets `viewportSize - size - margin` go
@@ -49,4 +49,34 @@ export function clampWindowSize(
    const width  = Math.max(minSize.width,  Math.min(desired.width,  maxSize.width,  availableWidth))
    const height = Math.max(minSize.height, Math.min(desired.height, maxSize.height, availableHeight))
    return { width, height }
+}
+
+// Shrink-only, so a size already below the floor stays as given. A box with no extent (a hidden or
+// unmeasured container) is not a limit; fitting to it would collapse the window for good.
+function fitAxis(size: number, minSize: number, extent: number, margin: number): number {
+   return extent > 0 ? Math.min(size, Math.max(minSize, extent - 2 * margin)) : size
+}
+
+/**
+ * Shrink a size to the whole box minus a margin on each side, down to `minSize`. Never grows it.
+ * Below `minSize` plus margins the floor wins and the window overflows the far edge.
+ */
+export function fitWindowSize(size: WindowSize, minSize: WindowSize, bounds: Bounds, margin: number): WindowSize {
+   return {
+      width:  fitAxis(size.width,  minSize.width,  bounds.width,  margin),
+      height: fitAxis(size.height, minSize.height, bounds.height, margin),
+   }
+}
+
+/** Fit an opening window to `bounds`. The position is clamped only when the size had to shrink. */
+export function fitInitialGeometry(
+   position: WindowPosition,
+   size:     WindowSize,
+   minSize:  WindowSize,
+   bounds:   Bounds,
+   margin:   number,
+): { position: WindowPosition; size: WindowSize } {
+   const fitted = fitWindowSize(size, minSize, bounds, margin)
+   if (fitted.width === size.width && fitted.height === size.height) return { position, size }
+   return { position: clampWindowPosition(position, fitted, bounds, margin), size: fitted }
 }

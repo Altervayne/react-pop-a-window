@@ -13,23 +13,27 @@ export interface PopAWindowProps {
    title: string
    /** Optional leading icon in the title bar. */
    icon?: ReactNode
-   /** Initial top/left, already clamped by the caller (it owns anchor / stored-placement logic). */
+   /** Initial top/left, already clamped by the caller (it owns anchor / stored-placement logic). Clamped
+    *  again only when `initialSize` had to shrink to fit. */
    initialPosition: WindowPosition
-   /** Initial width/height. */
+   /** Initial width/height. A window larger than the viewport or container shrinks to fit, on open and
+    *  whenever that box changes, down to `minSize`. It does not grow back. */
    initialSize?: WindowSize
    /** Controlled top/left, mirroring `initialPosition`. When set, the prop drives placement (e.g. maximize). */
    position?: WindowPosition
-   /** Controlled width/height, mirroring `initialSize`. When set, the prop drives sizing (e.g. maximize). */
+   /** Controlled width/height, mirroring `initialSize`. When set, the prop drives sizing (e.g. maximize).
+    *  Never altered: when the box shrinks, `onGeometryChange` reports the size that would fit. */
    size?: WindowSize
    /** Fires live during a move / resize gesture (and on each re-clamp), with the current geometry + corners. */
    onGeometryChange?: (geometry: WindowGeometry, corners: WindowCorners) => void
-   /** Resize floor / ceiling. */
+   /** Resize floor / ceiling. The floor also wins over a smaller viewport or container, where the window
+    *  overflows the far edge. */
    minSize?: WindowSize
    maxSize?: WindowSize
    /** Edge margin the window is kept inside of. */
    margin?: number
    /** Whether the window can be resized. When false the grip is not rendered and the size stays at
-    *  `initialSize` (or the controlled `size`), unclamped. */
+    *  `initialSize` (or the controlled `size`), unclamped: it does not shrink to fit. */
    resizable?: boolean
    /** Extra title-bar controls, rendered between the title and the close button. An action element owns
     *  its own pointer handlers (a non-interactive drag handle should stopPropagation so it never starts a
