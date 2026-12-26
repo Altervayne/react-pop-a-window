@@ -97,8 +97,8 @@ export const readViewportBounds = (): Bounds => ({ top: 0, left: 0, width: windo
 export function useDraggableWindow(options: UseDraggableWindowOptions): UseDraggableWindowResult {
    const { initialPosition, initialSize, minSize, maxSize, disabled, margin, getBounds = readViewportBounds, boundsVersion, position, size, onGeometryChange } = options
 
-   // Internal state seeds the uncontrolled path and stays live even when a prop drives rendering,
-   // so re-enabling (or dropping the prop) resumes from the last known value.
+   // Internal state drives an uncontrolled axis and mirrors the prop of a controlled one (the sync
+   // below), so dropping the prop resumes from the last controlled value.
    const [internalPosition, setInternalPosition] = useState<WindowPosition>(initialPosition)
    const [internalSize,     setInternalSize]     = useState<WindowSize>(initialSize)
    const [isInteracting, setIsInteracting] = useState(false)
@@ -110,6 +110,14 @@ export function useDraggableWindow(options: UseDraggableWindowOptions): UseDragg
    const sizeControlled     = size     !== undefined
    const effectivePosition  = positionControlled ? position : internalPosition
    const effectiveSize      = sizeControlled     ? size     : internalSize
+
+   // Mirror each controlled axis into internal state during render, so a released axis never paints
+   // a stale value. Compared by value: an inline object with equal numbers writes nothing, and
+   // Object.is keeps a NaN from re-rendering forever.
+   if (positionControlled && !(Object.is(position.top, internalPosition.top) && Object.is(position.left, internalPosition.left)))
+      setInternalPosition(position)
+   if (sizeControlled && !(Object.is(size.width, internalSize.width) && Object.is(size.height, internalSize.height)))
+      setInternalSize(size)
 
    // Live drag state kept in refs (mutating it must not trigger a re-render).
    const moveOffset   = useRef<{ x: number; y: number } | null>(null)

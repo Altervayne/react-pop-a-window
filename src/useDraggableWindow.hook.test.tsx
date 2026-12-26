@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 // -- React Imports --
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import { StrictMode } from 'react'
+import type { ComponentType, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 
 // -- Test Imports --
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -42,20 +43,24 @@ function makeBounds(width = 1000, height = 800): { box: Bounds; getBounds: () =>
    return { box, getBounds: () => box }
 }
 
-function mountEngine(initialProps: ProbeProps = {}, bounds = makeBounds()) {
+function mountEngine(initialProps: ProbeProps = {}, bounds = makeBounds(), wrapper?: ComponentType<{ children: ReactNode }>) {
    const onGeometryChange = vi.fn<(geometry: WindowGeometry) => void>()
-   const view = renderHook((props: ProbeProps) => useDraggableWindow({
-      initialPosition: INITIAL_POSITION,
-      initialSize: INITIAL_SIZE,
-      minSize: { width: 100, height: 100 },
-      maxSize: { width: 900, height: 700 },
-      margin: 10,
-      disabled: false,
-      getBounds: bounds.getBounds,
-      onGeometryChange,
-      ...props,
-   }), { initialProps })
-   return { ...view, onGeometryChange, bounds }
+   const onRender = vi.fn()
+   const view = renderHook((props: ProbeProps) => {
+      onRender()
+      return useDraggableWindow({
+         initialPosition: INITIAL_POSITION,
+         initialSize: INITIAL_SIZE,
+         minSize: { width: 100, height: 100 },
+         maxSize: { width: 900, height: 700 },
+         margin: 10,
+         disabled: false,
+         getBounds: bounds.getBounds,
+         onGeometryChange,
+         ...props,
+      })
+   }, { initialProps, wrapper })
+   return { ...view, onGeometryChange, onRender, bounds }
 }
 
 type Engine = ReturnType<typeof mountEngine>
@@ -173,20 +178,76 @@ describe('useDraggableWindow controlled axes', () => {
       expect(engine.result.current.size).toEqual({ width: 400, height: 300 })
    })
 
-   it('returns a released size to the initial size', () => {
-      // P4 flips this: a released size stays at its last controlled value.
+   it('keeps a released size at its last controlled value', () => {
       const engine = mountEngine({ size: { width: 500, height: 400 } })
-      expect(engine.result.current.size).toEqual({ width: 500, height: 400 })
+      engine.rerender({ size: { width: 600, height: 450 } })
       engine.rerender({})
-      expect(engine.result.current.size).toEqual(INITIAL_SIZE)
+      expect(engine.result.current.size).toEqual({ width: 600, height: 450 })
+      expect(engine.result.current.position).toEqual(INITIAL_POSITION)
+      expect(engine.onGeometryChange).not.toHaveBeenCalled()
    })
 
-   it('returns a released position to the initial position', () => {
-      // P4 flips this: a released position stays at its last controlled value.
+   it('keeps a released position at its last controlled value', () => {
       const engine = mountEngine({ position: { top: 300, left: 400 } })
-      expect(engine.result.current.position).toEqual({ top: 300, left: 400 })
+      engine.rerender({ position: { top: 200, left: 250 } })
       engine.rerender({})
-      expect(engine.result.current.position).toEqual(INITIAL_POSITION)
+      expect(engine.result.current.position).toEqual({ top: 200, left: 250 })
+      expect(engine.result.current.size).toEqual(INITIAL_SIZE)
+      expect(engine.onGeometryChange).not.toHaveBeenCalled()
+   })
+
+   it('keeps the other axis controlled when one is released', () => {
+      const position = { top: 200, left: 250 }
+      const engine = mountEngine({ position, size: { width: 500, height: 400 } })
+      engine.rerender({ position })
+      startMove(engine, 300, 300)
+      moveTo(engine, 350, 350)
+      endMove(engine)
+      expect(engine.onGeometryChange).toHaveBeenCalledTimes(1)
+      expect(engine.onGeometryChange.mock.calls[0][0]).toEqual({ top: 250, left: 300, width: 500, height: 400 })
+      expect(engine.result.current.position).toEqual(position)
+      expect(engine.result.current.size).toEqual({ width: 500, height: 400 })
+   })
+
+   it('renders once per update for new inline objects with equal values', () => {
+      const inline = (): ProbeProps => ({ position: { top: 200, left: 250 }, size: { width: 500, height: 400 } })
+      const engine = mountEngine(inline())
+      engine.onRender.mockClear()
+      engine.rerender(inline())
+      engine.rerender(inline())
+      engine.rerender(inline())
+      expect(engine.onRender).toHaveBeenCalledTimes(3)
+      // A changed value settles in a single extra pass.
+      engine.rerender({ ...inline(), size: { width: 510, height: 400 } })
+      expect(engine.onRender).toHaveBeenCalledTimes(5)
+   })
+
+   it('settles on a controlled NaN instead of re-rendering forever', () => {
+      const engine = mountEngine({ position: { top: NaN, left: NaN }, size: { width: NaN, height: NaN } })
+      expect(engine.result.current.size).toEqual({ width: NaN, height: NaN })
+   })
+
+   it('starts a gesture after release from the kept values', () => {
+      const engine = mountEngine({ position: { top: 200, left: 250 }, size: { width: 500, height: 400 } })
+      engine.rerender({})
+      startMove(engine, 300, 300)
+      moveTo(engine, 310, 320)
+      endMove(engine)
+      expect(engine.result.current.position).toEqual({ top: 220, left: 260 })
+      startResize(engine, 760, 620)
+      resizeTo(engine, 780, 630)
+      endResize(engine)
+      expect(engine.result.current.size).toEqual({ width: 520, height: 410 })
+      expect(engine.onGeometryChange).toHaveBeenLastCalledWith({ top: 220, left: 260, width: 520, height: 410 }, expect.anything())
+   })
+
+   it('keeps released values under StrictMode', () => {
+      const engine = mountEngine({ position: { top: 300, left: 400 }, size: { width: 500, height: 400 } }, makeBounds(), StrictMode)
+      engine.rerender({ position: { top: 200, left: 250 }, size: { width: 600, height: 450 } })
+      engine.rerender({})
+      expect(engine.result.current.position).toEqual({ top: 200, left: 250 })
+      expect(engine.result.current.size).toEqual({ width: 600, height: 450 })
+      expect(engine.onGeometryChange).not.toHaveBeenCalled()
    })
 })
 
