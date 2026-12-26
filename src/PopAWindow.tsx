@@ -57,7 +57,7 @@ function PopAWindowImpl({
    initialSize = { width: 460, height: 540 },
    minSize = { width: 320, height: 240 },
    maxSize = { width: 920, height: 860 },
-   margin = 12, resizable = true,
+   margin = 12, resizable = true, keyboardResize = true,
    headerActions, bodyClassName = 'paw-window-body', classNames,
    focusOnOpen = true, escapeCloses = true,
    sheetFallback = true, sheetBreakpoint = 640,
@@ -183,6 +183,14 @@ function PopAWindowImpl({
                role="separator"
                aria-label={resizeLabel}
                {...drag.resizeHandleProps}
+               {...(keyboardResize && {
+                  tabIndex: 0,
+                  'aria-valuenow': drag.size.width,
+                  'aria-valuemin': minSize.width,
+                  'aria-valuemax': maxSize.width,
+                  'aria-valuetext': `${drag.size.width} x ${drag.size.height}`,
+                  ...drag.resizeKeyProps,
+               })}
             />
          )}
       </div>,

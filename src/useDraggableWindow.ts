@@ -15,6 +15,8 @@ export { clampWindowPosition, clampWindowSize }
 
 // -- Hook Imports --
 import { useReclamp } from './useReclamp'
+import { useResizeKeys } from './useResizeKeys'
+import type { ResizeKeyProps } from './useResizeKeys'
 
 // -- Type Imports --
 import type { WindowPosition, WindowSize, WindowGeometry, WindowCorners, Bounds } from './types'
@@ -83,6 +85,8 @@ interface UseDraggableWindowResult {
       onPointerUp:     (event: ReactPointerEvent) => void
       onPointerCancel: (event: ReactPointerEvent) => void
    }
+   /** Spread onto the grip with `resizeHandleProps` when keyboard resize is on; arrow keys resize, a hold is one gesture. */
+   resizeKeyProps: ResizeKeyProps
    /** True while a move or resize drag is in progress (drives the user-select guard). */
    isInteracting: boolean
 }
@@ -213,16 +217,24 @@ export function useDraggableWindow(options: UseDraggableWindowOptions): UseDragg
       event.currentTarget.setPointerCapture(event.pointerId)
       setIsInteracting(true)
    }
-   function onResizePointerMove(event: ReactPointerEvent) {
-      const start = resizeStart.current
-      if (!start) return
-      const desired: WindowSize = {
-         width:  start.width  + (event.clientX - start.x),
-         height: start.height + (event.clientY - start.y),
-      }
+   // The shared resize step for the pointer and the keys: clamp, apply when uncontrolled, emit. The top-left corner stays fixed.
+   function resizeTo(desired: WindowSize) {
       const next = clampWindowSize(desired, effectivePosition, minSize, maxSize, getBounds(), margin)
       if (!sizeControlled) setInternalSize(next)
       emit({ top: effectivePosition.top, left: effectivePosition.left, width: next.width, height: next.height })
+   }
+   const resizeKeyProps = useResizeKeys(
+      (dw, dh) => resizeTo({ width: effectiveSize.width + dw, height: effectiveSize.height + dh }),
+      disabled,
+      setIsInteracting,
+   )
+   function onResizePointerMove(event: ReactPointerEvent) {
+      const start = resizeStart.current
+      if (!start) return
+      resizeTo({
+         width:  start.width  + (event.clientX - start.x),
+         height: start.height + (event.clientY - start.y),
+      })
    }
    function endResize(event: ReactPointerEvent) {
       if (!resizeStart.current) return
@@ -257,6 +269,7 @@ export function useDraggableWindow(options: UseDraggableWindowOptions): UseDragg
          onPointerUp:     endResize,
          onPointerCancel: endResize,
       },
+      resizeKeyProps,
       isInteracting,
    }
 }

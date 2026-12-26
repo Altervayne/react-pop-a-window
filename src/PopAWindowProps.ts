@@ -46,6 +46,10 @@ export interface PopAWindowProps {
    /** Whether the window can be resized. When false the grip is not rendered and the size stays at
     *  `initialSize` (or the controlled `size`), unclamped: it does not shrink to fit. */
    resizable?: boolean
+   /** Whether the resize grip is a tab stop that the arrow keys resize: 10px a press, 50px with Shift, the
+    *  top-left corner fixed, within `minSize`, `maxSize`, and the bounds. A held key is one gesture, so
+    *  `onGeometryCommit` fires once on release. On by default; false renders the grip as a pointer-only handle. */
+   keyboardResize?: boolean
    /** Extra title-bar controls, rendered between the title and the close button. An action element owns
     *  its own pointer handlers (a non-interactive drag handle should stopPropagation so it never starts a
     *  title-bar drag; a button already bails out of the drag on its own). */
