@@ -15,15 +15,10 @@ import { createPortal } from 'react-dom'
 import { useDraggableWindow } from './useDraggableWindow'
 import { usePopAWindowLayer } from './PopAWindowLayer'
 import { useWindowRegistration } from './useWindowRegistration'
-
-// -- Corner Imports --
-import { cornersOf } from './corners'
+import { useGeometryCommit } from './useGeometryCommit'
 
 // -- Root Prop Imports --
 import { composeHandlers, mergeRefs } from './rootProps'
-
-// -- Type Imports --
-import type { WindowGeometry } from './types'
 
 // -- Props Imports --
 import type { PopAWindowProps } from './PopAWindowProps'
@@ -108,14 +103,12 @@ function PopAWindowImpl({
       }
    }, [focusOnOpen])
 
-   // Persist geometry when a move / resize gesture ends (and once on mount). Depending only on
-   // `isInteracting` keeps this to gesture-end transitions; the fresh position / size are read then.
-   useEffect(() => {
-      if (!onGeometryCommit || drag.isInteracting) return
-      const geometry: WindowGeometry = { top: drag.position.top, left: drag.position.left, width: drag.size.width, height: drag.size.height }
-      onGeometryCommit(geometry, cornersOf(geometry))
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [drag.isInteracting])
+   // Persist geometry once on mount and when a move / resize gesture ends somewhere new.
+   useGeometryCommit(
+      { top: drag.position.top, left: drag.position.left, width: drag.size.width, height: drag.size.height },
+      drag.isInteracting,
+      onGeometryCommit,
+   )
 
    const windowStyle: React.CSSProperties = isSheet
       ? { userSelect: drag.isInteracting ? 'none' : undefined, ...style }

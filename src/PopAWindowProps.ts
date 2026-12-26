@@ -53,7 +53,7 @@ export interface PopAWindowProps {
    sheetFallback?: boolean
    /** Viewport width below which the sheet fallback kicks in. */
    sheetBreakpoint?: number
-   /** Called when a move / resize gesture ends, with the committed geometry + corners, for callers that persist it. */
+   /** Called once on mount, and when a move / resize gesture ends with a geometry different from the last settled one; carries the geometry + corners, for callers that persist it. */
    onGeometryCommit?: (geometry: WindowGeometry, corners: WindowCorners) => void
    /** Overrides the close glyph. Defaults to a built-in inline X. */
    closeIcon?: ReactNode

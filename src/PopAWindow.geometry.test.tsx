@@ -2,7 +2,8 @@
 
 // -- Test Imports --
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 
 // -- Unit Under Test --
 import { PopAWindow } from './PopAWindow'
@@ -61,13 +62,77 @@ describe('PopAWindow onGeometryCommit', () => {
       expect(onGeometryCommit.mock.calls[1][0]).toEqual({ top: 50, left: 50, width: 450, height: 330 })
    })
 
-   it('fires again on a title-bar click that moved nothing', () => {
-      // P5 flips this: a gesture that changed nothing does not commit.
+   it('does not fire on a title-bar click that moved nothing', () => {
       const { titleBar, onGeometryCommit } = mountWindow({ initialSize: { width: 400, height: 300 } })
       fireEvent.pointerDown(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
       fireEvent.pointerUp(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      expect(onGeometryCommit).toHaveBeenCalledTimes(1)
+   })
+
+   it('does not fire when a drag returns to its start', () => {
+      const { titleBar, onGeometryCommit } = mountWindow({ initialSize: { width: 400, height: 300 } })
+      fireEvent.pointerDown(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      fireEvent.pointerMove(titleBar, { clientX: 160, clientY: 120, pointerId: 1 })
+      fireEvent.pointerMove(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      fireEvent.pointerUp(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      expect(onGeometryCommit).toHaveBeenCalledTimes(1)
+   })
+
+   it('fires once on a click after a re-clamp moved the window', () => {
+      const { titleBar, onGeometryCommit } = mountWindow({ initialPosition: { top: 50, left: 500 }, initialSize: { width: 400, height: 300 } })
+      act(() => {
+         window.innerWidth = 800
+         fireEvent(window, new Event('resize'))
+      })
+      expect(onGeometryCommit).toHaveBeenCalledTimes(1)
+      fireEvent.pointerDown(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      fireEvent.pointerUp(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
       expect(onGeometryCommit).toHaveBeenCalledTimes(2)
-      expect(onGeometryCommit.mock.calls[1][0]).toEqual(onGeometryCommit.mock.calls[0][0])
+      expect(onGeometryCommit.mock.calls[1][0]).not.toEqual(onGeometryCommit.mock.calls[0][0])
+   })
+
+   it('fires once on a click after the consumer changed a controlled position', () => {
+      const onGeometryCommit = vi.fn()
+      const ui = (left: number) => (
+         <PopAWindow title="W" initialPosition={{ top: 50, left: 50 }} position={{ top: 50, left }} initialSize={{ width: 400, height: 300 }} onGeometryCommit={onGeometryCommit} onClose={() => {}}>
+            body
+         </PopAWindow>
+      )
+      const { rerender } = render(ui(50))
+      rerender(ui(200))
+      expect(onGeometryCommit).toHaveBeenCalledTimes(1)
+      const titleBar = screen.getByRole('dialog', { name: 'W' }).querySelector('.paw-window-titlebar') as HTMLElement
+      fireEvent.pointerDown(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      fireEvent.pointerUp(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      expect(onGeometryCommit).toHaveBeenCalledTimes(2)
+      expect(onGeometryCommit.mock.calls[1][0]).toMatchObject({ left: 200 })
+   })
+
+   it('does not call a callback added after mount on a no-op click', () => {
+      const onGeometryCommit = vi.fn()
+      const ui = (cb?: typeof onGeometryCommit) => (
+         <PopAWindow title="W" initialPosition={{ top: 50, left: 50 }} initialSize={{ width: 400, height: 300 }} onGeometryCommit={cb} onClose={() => {}}>
+            body
+         </PopAWindow>
+      )
+      const { rerender } = render(ui())
+      rerender(ui(onGeometryCommit))
+      const titleBar = screen.getByRole('dialog', { name: 'W' }).querySelector('.paw-window-titlebar') as HTMLElement
+      fireEvent.pointerDown(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      fireEvent.pointerUp(titleBar, { clientX: 100, clientY: 70, pointerId: 1 })
+      expect(onGeometryCommit).not.toHaveBeenCalled()
+   })
+
+   it('calls once on mount under StrictMode', () => {
+      const onGeometryCommit = vi.fn()
+      render(
+         <StrictMode>
+            <PopAWindow title="W" initialPosition={{ top: 50, left: 50 }} onGeometryCommit={onGeometryCommit} onClose={() => {}}>
+               body
+            </PopAWindow>
+         </StrictMode>,
+      )
+      expect(onGeometryCommit).toHaveBeenCalledTimes(1)
    })
 })
 
