@@ -58,6 +58,26 @@ describe('PopAWindow Escape', () => {
       expect(closeB).not.toHaveBeenCalled()
    })
 
+   it('closes the editor, not the escapeCloses={false} panel, when focus is in a textarea outside both', () => {
+      const closeEditor = vi.fn()
+      const closePanel = vi.fn()
+      render(
+         <>
+            <textarea aria-label="document" />
+            <PopAWindow title="Editor" focusOnOpen={false} initialPosition={{ top: 0, left: 0 }} onClose={closeEditor}>e</PopAWindow>
+            <PopAWindow title="Panel" escapeCloses={false} initialPosition={{ top: 0, left: 0 }} onClose={closePanel}>p</PopAWindow>
+         </>,
+      )
+      const textarea = screen.getByLabelText('document')
+      textarea.focus()
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Editor' }))
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Panel' }))
+      textarea.focus()
+      fireEvent.keyDown(textarea, { key: 'Escape' })
+      expect(closeEditor).toHaveBeenCalledTimes(1)
+      expect(closePanel).not.toHaveBeenCalled()
+   })
+
    it("closes an 'always' window alongside the focused one", () => {
       const closeA = vi.fn()
       const closeB = vi.fn()

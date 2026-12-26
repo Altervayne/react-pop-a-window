@@ -29,7 +29,8 @@ export interface WindowRegistryEntry {
 
 // Registration order: the last entry is the most recently mounted window.
 const entries: WindowRegistryEntry[] = []
-let lastActive: WindowRegistryEntry | undefined
+// Activation order: the last entry is the most recently activated window.
+const activationOrder: WindowRegistryEntry[] = []
 
 // ##############
 // # RESOLUTION #
@@ -47,7 +48,22 @@ function resolveEntry(target: EventTarget | null): WindowRegistryEntry | undefin
    // this registry never falls back to its own window for a key meant for that one.
    const host = target instanceof Element ? target.closest('.paw-window') : null
    if (host && host !== deepest?.root) return undefined
-   return deepest ?? lastActive ?? entries[entries.length - 1]
+   return deepest ?? fallbackEntry()
+}
+
+/**
+ * The window an Escape outside every window belongs to: the most recently activated closable one, else the
+ * last mounted closable one. Windows that opt out never take the key, so they cannot swallow it.
+ */
+function fallbackEntry(): WindowRegistryEntry | undefined {
+   return lastClosable(activationOrder) ?? lastClosable(entries)
+}
+
+function lastClosable(list: WindowRegistryEntry[]): WindowRegistryEntry | undefined {
+   for (let index = list.length - 1; index >= 0; index--) {
+      if (list[index].getMode() === true) return list[index]
+   }
+   return undefined
 }
 
 function handleKeyDown(event: KeyboardEvent): void {
@@ -68,7 +84,7 @@ function handleKeyDown(event: KeyboardEvent): void {
 // # PUBLIC API #
 // ##############
 
-/** Adds a window to the registry. `unregister` is idempotent and clears `lastActive` when it points here. */
+/** Adds a window to the registry. `unregister` is idempotent and drops the window from the activation order. */
 export function registerWindow(entry: WindowRegistryEntry): { unregister: () => void } {
    entries.push(entry)
    if (entries.length === 1) document.addEventListener('keydown', handleKeyDown)
@@ -77,14 +93,18 @@ export function registerWindow(entry: WindowRegistryEntry): { unregister: () => 
          const index = entries.indexOf(entry)
          if (index === -1) return
          entries.splice(index, 1)
-         if (lastActive === entry) lastActive = undefined
+         const activeIndex = activationOrder.indexOf(entry)
+         if (activeIndex !== -1) activationOrder.splice(activeIndex, 1)
          if (entries.length === 0) document.removeEventListener('keydown', handleKeyDown)
       },
    }
 }
 
-/** Makes the window with this root the Escape fallback when the key lands outside every window. */
+/** Moves the window with this root to the end of the activation order, which ranks the Escape fallback. */
 export function markActive(root: HTMLElement): void {
    const entry = entries.find(candidate => candidate.root === root)
-   if (entry) lastActive = entry
+   if (!entry) return
+   const index = activationOrder.indexOf(entry)
+   if (index !== -1) activationOrder.splice(index, 1)
+   activationOrder.push(entry)
 }

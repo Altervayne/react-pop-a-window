@@ -131,6 +131,80 @@ describe('windowRegistry resolution', () => {
    })
 })
 
+describe('windowRegistry fallback with an opted-out window', () => {
+   it('closes the closable window when the panel was activated last', () => {
+      const editor = addWindow(true)
+      const panel = addWindow(false)
+      markActive(editor.root)
+      markActive(panel.root)
+      escapeOn(document.body)
+      expect(editor.close).toHaveBeenCalledTimes(1)
+      expect(panel.close).not.toHaveBeenCalled()
+   })
+
+   it('closes the closable window when the panel was mounted last and nothing was activated', () => {
+      const editor = addWindow(true)
+      const panel = addWindow(false)
+      escapeOn(document.body)
+      expect(editor.close).toHaveBeenCalledTimes(1)
+      expect(panel.close).not.toHaveBeenCalled()
+   })
+
+   it('closes the most recently activated closable window among two plus a panel', () => {
+      const first = addWindow(true)
+      const second = addWindow(true)
+      const panel = addWindow(false)
+      markActive(first.root)
+      markActive(panel.root)
+      escapeOn(document.body)
+      expect(first.close).toHaveBeenCalledTimes(1)
+      expect(second.close).not.toHaveBeenCalled()
+      markActive(second.root)
+      markActive(panel.root)
+      escapeOn(document.body)
+      expect(second.close).toHaveBeenCalledTimes(1)
+      expect(first.close).toHaveBeenCalledTimes(1)
+      expect(panel.close).not.toHaveBeenCalled()
+   })
+
+   it('closes no other window for an Escape inside the panel', () => {
+      const editor = addWindow(true)
+      const panel = addWindow(false)
+      markActive(editor.root)
+      const inner = document.createElement('button')
+      panel.root.appendChild(inner)
+      escapeOn(inner)
+      expect(editor.close).not.toHaveBeenCalled()
+      expect(panel.close).not.toHaveBeenCalled()
+   })
+
+   it("closes nothing outside every window when no window is closable, except 'always'", () => {
+      const panel = addWindow(false)
+      markActive(panel.root)
+      const ignored = escapeOn(document.body)
+      expect(panel.close).not.toHaveBeenCalled()
+      expect(ignored.defaultPrevented).toBe(false)
+      const always = addWindow('always')
+      escapeOn(document.body)
+      expect(always.close).toHaveBeenCalledTimes(1)
+      expect(panel.close).not.toHaveBeenCalled()
+   })
+
+   it('drops an unregistered activated window from the activation order', () => {
+      const a = addWindow(true)
+      const b = addWindow(true)
+      markActive(b.root)
+      markActive(a.root)
+      a.handle.unregister()
+      escapeOn(document.body)
+      expect(b.close).toHaveBeenCalledTimes(1)
+      markActive(a.root)
+      escapeOn(document.body)
+      expect(b.close).toHaveBeenCalledTimes(2)
+      expect(a.close).not.toHaveBeenCalled()
+   })
+})
+
 describe('windowRegistry close set', () => {
    it('skips an Escape whose default is already prevented', () => {
       const a = addWindow()
