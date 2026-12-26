@@ -98,6 +98,13 @@ export interface PopAWindowProps {
     *  bubbles synthetic events up the React tree, not the DOM tree, so a consumer that portals over its
     *  own right-click surface opts in to keep its context menu from firing on top. */
    stopContextMenuPropagation?: boolean
+   /** Stop a press on the window (`pointerdown`, `mousedown`, `click`, `dblclick`) from bubbling past the
+    *  window root through the React tree, so the component the window portals from does not react to it.
+    *  `pointermove`, `pointerup`, and wheel still pass, so a host drag that crosses the window can finish.
+    *  Limit: React's stop also stops the native event at the portal container, so a bubble-phase `document`
+    *  listener (an outside-click helper) no longer sees these events; capture-phase handlers still run.
+    *  Opt-in, off by default. */
+   stopPointerPropagation?: boolean
    /** Extra attributes and handlers for the window root (`id`, `data-*`, `aria-describedby`, `onKeyDown`...).
     *  The package wins on `role`, `aria-modal`, `aria-label`, `tabIndex`, `ref`, `className`, and `style`.
     *  A colliding event handler runs first, then the package's own. */

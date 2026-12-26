@@ -1,7 +1,8 @@
+import type { PointerEvent } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 
 // -- Unit Under Test --
-import { composeHandlers, mergeRefs } from './rootProps'
+import { composeHandlers, guardRootHandlers, mergeRefs } from './rootProps'
 
 describe('composeHandlers', () => {
    it('runs the consumer handler first, then the package handler', () => {
@@ -42,5 +43,45 @@ describe('mergeRefs', () => {
       mergeRefs<string>(objectRef, callbackRef)(null)
       expect(objectRef.current).toBeNull()
       expect(callbackRef).toHaveBeenCalledWith(null)
+   })
+})
+
+describe('guardRootHandlers', () => {
+   const off = { stopContextMenuPropagation: false, stopPointerPropagation: false }
+   const event = () => ({ stopPropagation: vi.fn() }) as unknown as PointerEvent<HTMLDivElement> & { stopPropagation: ReturnType<typeof vi.fn> }
+   const POINTER_KEYS = ['onPointerDown', 'onMouseDown', 'onClick', 'onDoubleClick'] as const
+
+   it('passes the consumer handlers through with both flags off', () => {
+      const onClick = vi.fn()
+      const onContextMenu = vi.fn()
+      const guarded = guardRootHandlers({ onClick, onContextMenu }, off)
+      expect(guarded.onClick).toBe(onClick)
+      expect(guarded.onContextMenu).toBe(onContextMenu)
+      expect(guarded.onPointerDown).toBeUndefined()
+   })
+
+   it('guards only the context menu with stopContextMenuPropagation', () => {
+      const guarded = guardRootHandlers(undefined, { ...off, stopContextMenuPropagation: true })
+      const e = event()
+      guarded.onContextMenu?.(e)
+      expect(e.stopPropagation).toHaveBeenCalledTimes(1)
+      for (const key of POINTER_KEYS) expect(guarded[key]).toBeUndefined()
+   })
+
+   it('guards only the four press events with stopPointerPropagation', () => {
+      const guarded = guardRootHandlers(undefined, { ...off, stopPointerPropagation: true })
+      expect(guarded.onContextMenu).toBeUndefined()
+      for (const key of POINTER_KEYS) {
+         const e = event()
+         guarded[key]?.(e)
+         expect(e.stopPropagation).toHaveBeenCalledTimes(1)
+      }
+   })
+
+   it('runs the consumer handler before the stop', () => {
+      const order: string[] = []
+      const guarded = guardRootHandlers({ onClick: () => order.push('consumer') }, { ...off, stopPointerPropagation: true })
+      guarded.onClick?.({ stopPropagation: () => order.push('stop') } as never)
+      expect(order).toEqual(['consumer', 'stop'])
    })
 })

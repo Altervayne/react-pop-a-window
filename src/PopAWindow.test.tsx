@@ -306,6 +306,109 @@ describe('PopAWindow context menu', () => {
    })
 })
 
+describe('PopAWindow stopPointerPropagation', () => {
+   const PRESSES = [
+      ['pointerDown', 'onPointerDown'],
+      ['mouseDown', 'onMouseDown'],
+      ['click', 'onClick'],
+      ['doubleClick', 'onDoubleClick'],
+   ] as const
+   const PASSING = [
+      ['pointerMove', 'onPointerMove'],
+      ['pointerUp', 'onPointerUp'],
+   ] as const
+
+   function renderUnderParent(stop: boolean | undefined, extra: Partial<React.ComponentProps<typeof PopAWindow>> = {}) {
+      const parent = {
+         onPointerDown: vi.fn(), onMouseDown: vi.fn(), onClick: vi.fn(),
+         onDoubleClick: vi.fn(), onPointerMove: vi.fn(), onPointerUp: vi.fn(),
+      }
+      render(
+         <div {...parent}>
+            <PopAWindow
+               title="A"
+               initialPosition={{ top: 0, left: 0 }}
+               focusOnOpen={false}
+               stopPointerPropagation={stop}
+               onClose={() => {}}
+               {...extra}
+            >
+               <button>inner</button>
+            </PopAWindow>
+         </div>,
+      )
+      return parent
+   }
+
+   it('lets the four presses reach a React parent by default', () => {
+      const parent = renderUnderParent(undefined)
+      const target = screen.getByText('inner')
+      for (const [event, handler] of PRESSES) {
+         fireEvent[event](target)
+         expect(parent[handler]).toHaveBeenCalledTimes(1)
+      }
+   })
+
+   it('keeps the four presses from a React parent when on', () => {
+      const parent = renderUnderParent(true)
+      const target = screen.getByText('inner')
+      for (const [event, handler] of PRESSES) {
+         fireEvent[event](target)
+         expect(parent[handler]).not.toHaveBeenCalled()
+      }
+   })
+
+   it('still lets pointermove and pointerup through when on', () => {
+      const parent = renderUnderParent(true)
+      const target = screen.getByText('inner')
+      for (const [event, handler] of PASSING) {
+         fireEvent[event](target)
+         expect(parent[handler]).toHaveBeenCalledTimes(1)
+      }
+   })
+
+   it('still closes from the close button when on', () => {
+      const onClose = vi.fn()
+      renderUnderParent(true, { onClose })
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(onClose).toHaveBeenCalledTimes(1)
+   })
+
+   it('still drags from the title bar when on', () => {
+      Element.prototype.setPointerCapture = vi.fn()
+      Element.prototype.releasePointerCapture = vi.fn()
+      Element.prototype.hasPointerCapture = vi.fn(() => true)
+      const onGeometryCommit = vi.fn()
+      renderUnderParent(true, { onGeometryCommit, initialSize: { width: 400, height: 300 } })
+      const titleBar = screen.getByRole('dialog').querySelector('.paw-window-titlebar') as HTMLElement
+      fireEvent.pointerDown(titleBar, { clientX: 10, clientY: 10, pointerId: 1 })
+      fireEvent.pointerMove(titleBar, { clientX: 60, clientY: 40, pointerId: 1 })
+      fireEvent.pointerUp(titleBar, { clientX: 60, clientY: 40, pointerId: 1 })
+      expect(onGeometryCommit).toHaveBeenCalledTimes(2)
+      expect(onGeometryCommit.mock.calls[1][0]).toMatchObject({ top: 30, left: 50 })
+   })
+
+   it('still fires onActivate and onDeactivate when on', () => {
+      const onActivate = vi.fn()
+      const onDeactivate = vi.fn()
+      render(
+         <div>
+            <button>page</button>
+            <PopAWindow
+               title="A" initialPosition={{ top: 0, left: 0 }} focusOnOpen={false} stopPointerPropagation
+               onActivate={onActivate} onDeactivate={onDeactivate} onClose={() => {}}
+            >
+               <button>inner</button>
+            </PopAWindow>
+         </div>,
+      )
+      fireEvent.pointerDown(screen.getByText('inner'))
+      expect(onActivate).toHaveBeenCalledTimes(1)
+      fireEvent.pointerDown(screen.getByText('page'))
+      expect(onDeactivate).toHaveBeenCalledTimes(1)
+   })
+})
+
 describe('PopAWindow activation', () => {
    const base = { initialPosition: { top: 0, left: 0 }, onClose: () => {}, focusOnOpen: false }
 

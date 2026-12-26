@@ -21,7 +21,7 @@ import { useGeometryCommit } from './useGeometryCommit'
 import { fitInitialGeometry } from './clamp'
 
 // -- Root Prop Imports --
-import { composeHandlers, mergeRefs } from './rootProps'
+import { guardRootHandlers, mergeRefs } from './rootProps'
 
 // -- Props Imports --
 import type { PopAWindowProps, PopAWindowClassNames } from './PopAWindowProps'
@@ -64,7 +64,7 @@ function PopAWindowImpl({
    onGeometryCommit, closeIcon = DEFAULT_CLOSE_ICON,
    closeLabel = 'Close', resizeLabel = 'Resize',
    animateIn = true, dimmed = false,
-   className, style, stopContextMenuPropagation = false,
+   className, style, stopContextMenuPropagation = false, stopPointerPropagation = false,
    rootProps, onActivate, onDeactivate, active = false, onClose, children,
 }: PopAWindowProps, forwardedRef: ForwardedRef<HTMLDivElement>) {
    const { getBounds, portalTarget, positionStrategy, boundsVersion } = usePopAWindowLayer()
@@ -153,10 +153,7 @@ function PopAWindowImpl({
             className,
          )}
          style={windowStyle}
-         onContextMenu={composeHandlers(
-            rootProps?.onContextMenu,
-            stopContextMenuPropagation ? (event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation() : undefined,
-         )}
+         {...guardRootHandlers(rootProps, { stopContextMenuPropagation, stopPointerPropagation })}
       >
          {/* Title bar = the drag handle (inert in sheet mode). */}
          <div className={cx('paw-window-titlebar', classNames?.titleBar)} {...(isSheet ? {} : drag.titleBarProps)}>
