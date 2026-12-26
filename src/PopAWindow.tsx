@@ -21,90 +21,13 @@ import { cornersOf } from './corners'
 
 // -- Root Prop Imports --
 import { composeHandlers, mergeRefs } from './rootProps'
-import type { PopAWindowRootProps } from './rootProps'
 
 // -- Type Imports --
-import type { WindowPosition, WindowSize, WindowGeometry, WindowCorners } from './types'
+import type { WindowGeometry } from './types'
 
-// #########
-// # TYPES #
-// #########
-
-export interface PopAWindowProps {
-   /** Title-bar label + the accessible name of the window. */
-   title: string
-   /** Optional leading icon in the title bar. */
-   icon?: ReactNode
-   /** Initial top/left, already clamped by the caller (it owns anchor / stored-placement logic). */
-   initialPosition: WindowPosition
-   /** Initial width/height. */
-   initialSize?: WindowSize
-   /** Controlled top/left, mirroring `initialPosition`. When set, the prop drives placement (e.g. maximize). */
-   position?: WindowPosition
-   /** Controlled width/height, mirroring `initialSize`. When set, the prop drives sizing (e.g. maximize). */
-   size?: WindowSize
-   /** Fires live during a move / resize gesture (and on each re-clamp), with the current geometry + corners. */
-   onGeometryChange?: (geometry: WindowGeometry, corners: WindowCorners) => void
-   /** Resize floor / ceiling. */
-   minSize?: WindowSize
-   maxSize?: WindowSize
-   /** Edge margin the window is kept inside of. */
-   margin?: number
-   /** Whether the window can be resized. When false the grip is not rendered and the size stays at
-    *  `initialSize` (or the controlled `size`), unclamped. */
-   resizable?: boolean
-   /** Extra title-bar controls, rendered between the title and the close button. An action element owns
-    *  its own pointer handlers (a non-interactive drag handle should stopPropagation so it never starts a
-    *  title-bar drag; a button already bails out of the drag on its own). */
-   headerActions?: ReactNode
-   /** Class for the body wrapper. Defaults to the padded / scrolling body; content that owns its own
-    *  scroll passes a bare variant. */
-   bodyClassName?: string
-   /** Move focus into the window on open, restoring the previously-focused element on close. Off for a
-    *  window that must leave an underlying field focused. */
-   focusOnOpen?: boolean
-   /** Whether the Escape key closes the window. `true` closes it when the key lands inside it, or when it
-    *  is the last-activated window and the key lands outside every window. `'always'` closes it on any
-    *  Escape. An Escape whose default is already prevented closes nothing. */
-   escapeCloses?: boolean | 'always'
-   /** Fires on every pointerdown or focus inside the window (not inside a child window). */
-   onActivate?: () => void
-   /** Adds the `paw-window-active` class to the root. */
-   active?: boolean
-   /** Whether to degrade to a near-full-screen sheet (drag / resize off) below `sheetBreakpoint`. */
-   sheetFallback?: boolean
-   /** Viewport width below which the sheet fallback kicks in. */
-   sheetBreakpoint?: number
-   /** Called when a move / resize gesture ends, with the committed geometry + corners, for callers that persist it. */
-   onGeometryCommit?: (geometry: WindowGeometry, corners: WindowCorners) => void
-   /** Overrides the close glyph. Defaults to a built-in inline X. */
-   closeIcon?: ReactNode
-   /** Overrides the close button's title / aria-label. */
-   closeLabel?: string
-   /** Overrides the resize grip's aria-label. */
-   resizeLabel?: string
-   /** Play the pop-in animation on mount. Off for a window whose opacity is externally controlled (see
-    *  `dimmed`): the mount animation forwards-fills opacity:1 and would outrank the dim. */
-   animateIn?: boolean
-   /** Dim the window as "in transit". */
-   dimmed?: boolean
-   /** Extra class on the window root. */
-   className?: string
-   /** Merged into the window's inline style, consumer values winning (e.g. a coordinator-fed zIndex). */
-   style?: React.CSSProperties
-   /** Stop a right-click from bubbling past the window root through the React tree. A portaled window
-    *  bubbles synthetic events up the React tree, not the DOM tree, so a consumer that portals over its
-    *  own right-click surface opts in to keep its context menu from firing on top. */
-   stopContextMenuPropagation?: boolean
-   /** Extra attributes and handlers for the window root (`id`, `data-*`, `aria-describedby`, `onKeyDown`...).
-    *  The package wins on `role`, `aria-modal`, `aria-label`, `tabIndex`, `ref`, `className`, and `style`.
-    *  A colliding event handler runs first, then the package's own. */
-   rootProps?: PopAWindowRootProps
-   /** Close the window (close button / Escape). */
-   onClose: () => void
-   /** The window body. */
-   children: ReactNode
-}
+// -- Props Imports --
+import type { PopAWindowProps } from './PopAWindowProps'
+export type { PopAWindowProps }
 
 // #############
 // # CONSTANTS #
