@@ -68,6 +68,8 @@ function lastClosable(list: WindowRegistryEntry[]): WindowRegistryEntry | undefi
 
 function handleKeyDown(event: KeyboardEvent): void {
    if (event.key !== 'Escape' || event.defaultPrevented) return
+   // Some browsers report keyCode 229 with isComposing false on the keydown that ends a composition.
+   if (event.isComposing || event.keyCode === 229) return
    const resolved = resolveEntry(event.target)
    const closing = entries.filter(entry => {
       const mode = entry.getMode()

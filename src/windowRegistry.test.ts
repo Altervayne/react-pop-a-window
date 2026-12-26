@@ -205,6 +205,26 @@ describe('windowRegistry fallback with an opted-out window', () => {
    })
 })
 
+describe('windowRegistry ime composition', () => {
+   const cancels: Array<[string, KeyboardEventInit]> = [
+      ['isComposing', { isComposing: true }],
+      ['keyCode 229', { keyCode: 229, isComposing: false }],
+   ]
+
+   for (const [label, init] of cancels) {
+      for (const mode of [true, 'always'] as const) {
+         it(`ignores an Escape reported by ${label} for a ${String(mode)} window, then closes on the next one`, () => {
+            const a = addWindow(mode)
+            const event = escapeOn(a.root, init)
+            expect(a.close).not.toHaveBeenCalled()
+            expect(event.defaultPrevented).toBe(false)
+            escapeOn(a.root)
+            expect(a.close).toHaveBeenCalledTimes(1)
+         })
+      }
+   }
+})
+
 describe('windowRegistry close set', () => {
    it('skips an Escape whose default is already prevented', () => {
       const a = addWindow()
