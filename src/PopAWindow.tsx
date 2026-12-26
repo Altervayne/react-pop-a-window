@@ -60,7 +60,7 @@ function PopAWindowImpl({
    closeLabel = 'Close', resizeLabel = 'Resize',
    animateIn = true, dimmed = false,
    className, style, stopContextMenuPropagation = false,
-   rootProps, onActivate, active = false, onClose, children,
+   rootProps, onActivate, onDeactivate, active = false, onClose, children,
 }: PopAWindowProps, forwardedRef: ForwardedRef<HTMLDivElement>) {
    const { getBounds, portalTarget, positionStrategy, boundsVersion } = usePopAWindowLayer()
 
@@ -99,7 +99,7 @@ function PopAWindowImpl({
    const mergedRef = useMemo(() => mergeRefs(windowRef, forwardedRef), [forwardedRef])
 
    // Registered before the focus effect so the focus-on-open counts as an activation.
-   useWindowRegistration(windowRef, { escapeCloses, onClose, onActivate })
+   useWindowRegistration(windowRef, { escapeCloses, onClose, onActivate, onDeactivate })
 
    // Focus moves into the window on open; the previously-focused element is restored on close.
    // Non-modal, so no focus trap. Skipped entirely when focusOnOpen is false.

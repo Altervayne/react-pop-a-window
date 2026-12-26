@@ -53,6 +53,22 @@ describe('windowRegistry listener lifecycle', () => {
       expect(remove.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
    })
 
+   it('installs and removes the pointerdown and focusin listeners with the keydown one', () => {
+      const add = vi.spyOn(document, 'addEventListener')
+      const remove = vi.spyOn(document, 'removeEventListener')
+      const a = addWindow()
+      const b = addWindow()
+      for (const type of ['pointerdown', 'focusin']) {
+         expect(add.mock.calls.filter(([name]) => name === type)).toHaveLength(1)
+         expect(remove.mock.calls.filter(([name]) => name === type)).toHaveLength(0)
+      }
+      a.handle.unregister()
+      b.handle.unregister()
+      for (const type of ['pointerdown', 'focusin']) {
+         expect(remove.mock.calls.filter(([name]) => name === type)).toHaveLength(1)
+      }
+   })
+
    it('treats a second unregister as a no-op', () => {
       const a = addWindow()
       a.handle.unregister()
@@ -128,6 +144,53 @@ describe('windowRegistry resolution', () => {
       const foreign = makeRoot(a.root)
       escapeOn(foreign)
       expect(a.close).not.toHaveBeenCalled()
+   })
+})
+
+describe('windowRegistry deactivation', () => {
+   function addTracked() {
+      const root = makeRoot()
+      const deactivate = vi.fn()
+      const close = vi.fn()
+      handles.push(registerWindow({ root, getMode: () => true, close, deactivate }))
+      return { root, deactivate, close }
+   }
+
+   it('counts a foreign window as outside the active one', () => {
+      const a = addTracked()
+      markActive(a.root)
+      const foreign = makeRoot()
+      foreign.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      expect(a.deactivate).toHaveBeenCalledTimes(1)
+   })
+
+   it('ignores events inside the active root and does not fire on re-marking it', () => {
+      const a = addTracked()
+      const inner = document.createElement('button')
+      a.root.appendChild(inner)
+      markActive(a.root)
+      markActive(a.root)
+      inner.dispatchEvent(new Event('focusin', { bubbles: true }))
+      expect(a.deactivate).not.toHaveBeenCalled()
+   })
+
+   it('clears the active window before calling, so a re-entrant event fires once', () => {
+      const a = addTracked()
+      a.deactivate.mockImplementation(() => document.body.dispatchEvent(new Event('focusin', { bubbles: true })))
+      markActive(a.root)
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      expect(a.deactivate).toHaveBeenCalledTimes(1)
+   })
+
+   it('leaves the Escape fallback order unchanged after a deactivation', () => {
+      const a = addTracked()
+      const b = addWindow()
+      markActive(a.root)
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      expect(a.deactivate).toHaveBeenCalledTimes(1)
+      escapeOn(document.body)
+      expect(a.close).toHaveBeenCalledTimes(1)
+      expect(b.close).not.toHaveBeenCalled()
    })
 })
 

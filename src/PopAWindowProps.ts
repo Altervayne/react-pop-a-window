@@ -54,6 +54,10 @@ export interface PopAWindowProps {
    escapeCloses?: boolean | 'always' | 'inside'
    /** Fires on every pointerdown or focus inside the window (not inside a child window). */
    onActivate?: () => void
+   /** Fires once when a pointerdown or focus lands outside the window after it was activated. The old window
+    *  reports before the new one's `onActivate`. Closing or unmounting does not fire it, a click in a
+    *  cross-origin iframe is not seen, and a popover portaled out of the window counts as leaving. */
+   onDeactivate?: () => void
    /** Adds the `paw-window-active` class to the root. */
    active?: boolean
    /** Whether to degrade to a near-full-screen sheet (drag / resize off) below `sheetBreakpoint`. */

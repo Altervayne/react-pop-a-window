@@ -25,6 +25,8 @@ export interface WindowRegistryEntry {
    getMode: () => EscapeMode
    /** Read on every Escape, so a fresh inline callback is never stale. */
    close: () => void
+   /** Called once when the user's pointer or focus leaves this window while it is the active one. */
+   deactivate?: () => void
 }
 
 // #########
@@ -35,6 +37,8 @@ export interface WindowRegistryEntry {
 const entries: WindowRegistryEntry[] = []
 // Activation order: the last entry is the most recently activated window.
 const activationOrder: WindowRegistryEntry[] = []
+// The window the user is currently in, or undefined. Unlike the activation order it is cleared on leaving.
+let activeEntry: WindowRegistryEntry | undefined
 
 // ##############
 // # RESOLUTION #
@@ -87,14 +91,42 @@ function handleKeyDown(event: KeyboardEvent): void {
    for (const entry of closing) entry.close()
 }
 
+/** Deactivates the active window when the event lands outside its root (a nested or foreign window is outside). */
+function handleLeave(event: Event): void {
+   const entry = activeEntry
+   if (!entry) return
+   const target = event.target
+   const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+   if (element?.closest('.paw-window') === entry.root) return
+   // Cleared before the call, so a callback that moves focus cannot fire it twice.
+   activeEntry = undefined
+   entry.deactivate?.()
+}
+
+function installListeners(): void {
+   document.addEventListener('keydown', handleKeyDown)
+   // Capture, so the old window deactivates before the new one's own listeners activate it.
+   document.addEventListener('pointerdown', handleLeave, true)
+   document.addEventListener('focusin', handleLeave, true)
+}
+
+function removeListeners(): void {
+   document.removeEventListener('keydown', handleKeyDown)
+   document.removeEventListener('pointerdown', handleLeave, true)
+   document.removeEventListener('focusin', handleLeave, true)
+}
+
 // ##############
 // # PUBLIC API #
 // ##############
 
-/** Adds a window to the registry. `unregister` is idempotent and drops the window from the activation order. */
+/**
+ * Adds a window to the registry. `unregister` is idempotent and drops the window from the activation order;
+ * it clears the active window without calling `deactivate`.
+ */
 export function registerWindow(entry: WindowRegistryEntry): { unregister: () => void } {
    entries.push(entry)
-   if (entries.length === 1) document.addEventListener('keydown', handleKeyDown)
+   if (entries.length === 1) installListeners()
    return {
       unregister: () => {
          const index = entries.indexOf(entry)
@@ -102,16 +134,21 @@ export function registerWindow(entry: WindowRegistryEntry): { unregister: () => 
          entries.splice(index, 1)
          const activeIndex = activationOrder.indexOf(entry)
          if (activeIndex !== -1) activationOrder.splice(activeIndex, 1)
-         if (entries.length === 0) document.removeEventListener('keydown', handleKeyDown)
+         if (activeEntry === entry) activeEntry = undefined
+         if (entries.length === 0) removeListeners()
       },
    }
 }
 
-/** Moves the window with this root to the end of the activation order, which ranks the Escape fallback. */
+/**
+ * Moves the window with this root to the end of the activation order, which ranks the Escape fallback, and
+ * makes it the active window. Leaving a window never changes the order.
+ */
 export function markActive(root: HTMLElement): void {
    const entry = entries.find(candidate => candidate.root === root)
    if (!entry) return
    const index = activationOrder.indexOf(entry)
    if (index !== -1) activationOrder.splice(index, 1)
    activationOrder.push(entry)
+   activeEntry = entry
 }

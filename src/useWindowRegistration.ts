@@ -19,9 +19,13 @@ interface WindowRegistrationOptions {
    escapeCloses: EscapeMode
    onClose: () => void
    onActivate?: () => void
+   onDeactivate?: () => void
 }
 
-/** Registers the window whose root `rootRef` holds, and fires `onActivate` on every pointerdown or focusin inside it. */
+/**
+ * Registers the window whose root `rootRef` holds, fires `onActivate` on every pointerdown or focusin inside
+ * it, and `onDeactivate` when the registry sees the user leave it.
+ */
 export function useWindowRegistration(rootRef: RefObject<HTMLElement | null>, options: WindowRegistrationOptions): void {
    const latest = useRef(options)
    latest.current = options
@@ -33,6 +37,7 @@ export function useWindowRegistration(rootRef: RefObject<HTMLElement | null>, op
          root,
          getMode: () => latest.current.escapeCloses,
          close: () => latest.current.onClose(),
+         deactivate: () => latest.current.onDeactivate?.(),
       })
 
       const activate = (event: Event) => {

@@ -343,3 +343,99 @@ describe('PopAWindow activation', () => {
       expect(screen.getByRole('dialog').classList.contains('paw-window-active')).toBe(true)
    })
 })
+
+describe('PopAWindow deactivation', () => {
+   const base = { initialPosition: { top: 0, left: 0 }, onClose: () => {}, focusOnOpen: false }
+
+   it('fires once for a page pointerdown followed by a page focus', () => {
+      const onDeactivate = vi.fn()
+      render(
+         <div>
+            <button>page</button>
+            <PopAWindow {...base} title="A" onDeactivate={onDeactivate}><button>inner</button></PopAWindow>
+         </div>,
+      )
+      fireEvent.pointerDown(screen.getByText('inner'))
+      fireEvent.pointerDown(screen.getByText('page'))
+      screen.getByText('page').focus()
+      expect(onDeactivate).toHaveBeenCalledTimes(1)
+   })
+
+   it('fires nothing for a window that was never activated', () => {
+      const onDeactivate = vi.fn()
+      render(
+         <div>
+            <button>page</button>
+            <PopAWindow {...base} title="A" onDeactivate={onDeactivate}>body</PopAWindow>
+         </div>,
+      )
+      fireEvent.pointerDown(screen.getByText('page'))
+      expect(onDeactivate).not.toHaveBeenCalled()
+   })
+
+   it("reports A's deactivate before B's activate when moving between windows", () => {
+      const calls: string[] = []
+      render(
+         <div>
+            <PopAWindow {...base} title="A" onActivate={() => calls.push('A+')} onDeactivate={() => calls.push('A-')}>a</PopAWindow>
+            <PopAWindow {...base} title="B" onActivate={() => calls.push('B+')} onDeactivate={() => calls.push('B-')}>b</PopAWindow>
+         </div>,
+      )
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'A' }))
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'B' }))
+      expect(calls).toEqual(['A+', 'A-', 'B+'])
+   })
+
+   it('fires nothing when the user moves inside the window', () => {
+      const onDeactivate = vi.fn()
+      render(
+         <PopAWindow {...base} title="A" onDeactivate={onDeactivate}>
+            <button>one</button>
+            <button>two</button>
+         </PopAWindow>,
+      )
+      fireEvent.pointerDown(screen.getByText('one'))
+      screen.getByText('two').focus()
+      fireEvent.pointerDown(screen.getByText('two'))
+      expect(onDeactivate).not.toHaveBeenCalled()
+   })
+
+   it('fires the parent callback when the user enters a portaled child window', () => {
+      const onParent = vi.fn()
+      const onChild = vi.fn()
+      render(
+         <PopAWindow {...base} title="Parent" onDeactivate={onParent}>
+            <PopAWindow {...base} title="Child" onDeactivate={onChild}>child</PopAWindow>
+         </PopAWindow>,
+      )
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Parent' }))
+      fireEvent.pointerDown(screen.getByRole('dialog', { name: 'Child' }))
+      expect(onParent).toHaveBeenCalledTimes(1)
+      expect(onChild).not.toHaveBeenCalled()
+   })
+
+   it('fires nothing when an active window unmounts, also under StrictMode', () => {
+      const onDeactivate = vi.fn()
+      const { unmount } = render(
+         <StrictMode>
+            <PopAWindow {...base} title="A" onDeactivate={onDeactivate}><button>inner</button></PopAWindow>
+            <button>page</button>
+         </StrictMode>,
+      )
+      fireEvent.pointerDown(screen.getByText('inner'))
+      unmount()
+      fireEvent.pointerDown(document.body)
+      expect(onDeactivate).not.toHaveBeenCalled()
+   })
+
+   it('reads the latest onDeactivate without re-registering', () => {
+      const first = vi.fn()
+      const second = vi.fn()
+      const { rerender } = render(<PopAWindow {...base} title="A" onDeactivate={first}>body</PopAWindow>)
+      fireEvent.pointerDown(screen.getByRole('dialog'))
+      rerender(<PopAWindow {...base} title="A" onDeactivate={second}>body</PopAWindow>)
+      fireEvent.pointerDown(document.body)
+      expect(first).not.toHaveBeenCalled()
+      expect(second).toHaveBeenCalledTimes(1)
+   })
+})
