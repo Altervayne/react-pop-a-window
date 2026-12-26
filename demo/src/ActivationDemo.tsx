@@ -45,7 +45,9 @@ function ActivationWindows() {
                   type="button"
                   className="demo-open"
                   onClick={event => {
-                     setSeeds(current => ({ ...current, [id]: anchoredFrom(event, SIZE) }))
+                     // Read the button's rect now: the updater runs later, when currentTarget is already cleared.
+                     const seed = anchoredFrom(event, SIZE)
+                     setSeeds(current => ({ ...current, [id]: seed }))
                      paw.open(id)
                   }}
                >

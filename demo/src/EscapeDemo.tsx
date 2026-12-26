@@ -11,14 +11,17 @@ import { anchoredFrom } from './anchor'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import type { WindowPosition, WindowSize } from 'react-pop-a-window'
 
-const SIZE: WindowSize = { width: 300, height: 190 }
+const SIZE: WindowSize = { width: 300, height: 270 }
 
 type Which = 'one' | 'two'
 
-/** Two windows: Escape closes the focused one. Window two can be switched to escapeCloses="always". */
+const TWO_MODES = [true, 'inside', 'always'] as const
+type TwoMode = 0 | 1 | 2
+
+/** Two windows: Escape closes the focused one. A button cycles window two through escapeCloses true, 'inside', and 'always'. */
 export function EscapeDemo() {
    const [seeds, setSeeds] = useState<Partial<Record<Which, WindowPosition>>>({})
-   const [twoAlways, setTwoAlways] = useState(false)
+   const [twoMode, setTwoMode] = useState<TwoMode>(0)
    const [text, setText] = useState('Escape clears me first.')
 
    const open = (which: Which, event: ReactMouseEvent<HTMLElement>) => {
@@ -27,15 +30,18 @@ export function EscapeDemo() {
    }
    const close = (which: Which) => setSeeds(current => ({ ...current, [which]: undefined }))
 
+   const twoCloses = TWO_MODES[twoMode]
+   const label = typeof twoCloses === 'string' ? `'${twoCloses}'` : String(twoCloses)
+
    return (
       <section className="demo-card">
          <h2 className="demo-card-title">Escape</h2>
-         <p className="demo-lead">Open both, click into one, press Escape: only that window closes. Switch window two to always and any unhandled Escape closes it too. The field in window one handles Escape itself (it clears first), so that press closes nothing.</p>
+         <p className="demo-lead">Open both, click into one, press Escape: only that window closes. Cycle window two: with 'inside' an Escape from outside never closes it, with 'always' any unhandled Escape does. The field in window one handles Escape itself (it clears first), so that press closes nothing.</p>
          <div className="demo-controls">
             <button type="button" className="demo-open" onClick={event => open('one', event)}>Open one</button>
             <button type="button" className="demo-open" onClick={event => open('two', event)}>Open two</button>
-            <button type="button" className="demo-toggle" onClick={() => setTwoAlways(v => !v)}>
-               Window two: escapeCloses={twoAlways ? "'always'" : 'true'}
+            <button type="button" className="demo-toggle" onClick={() => setTwoMode(v => ((v + 1) % TWO_MODES.length) as TwoMode)}>
+               Window two: escapeCloses={label}
             </button>
          </div>
          {seeds.one && (
@@ -52,6 +58,10 @@ export function EscapeDemo() {
                         }
                      }}
                   />
+                  <label className="demo-caption">
+                     Plain field for an IME check: compose text, then press Escape to cancel the composition. The window should stay open.
+                     <input className="demo-input" defaultValue="" />
+                  </label>
                </div>
             </PopAWindow>
          )}
@@ -60,10 +70,10 @@ export function EscapeDemo() {
                title="Window two"
                initialPosition={seeds.two}
                initialSize={SIZE}
-               escapeCloses={twoAlways ? 'always' : true}
+               escapeCloses={twoCloses}
                onClose={() => close('two')}
             >
-               <p className="demo-pad">escapeCloses is {twoAlways ? "'always'" : 'true'}.</p>
+               <p className="demo-pad">escapeCloses is {label}.</p>
             </PopAWindow>
          )}
       </section>

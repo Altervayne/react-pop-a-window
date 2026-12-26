@@ -19,12 +19,17 @@ dependencies; React and react-dom are the only peers. Drop it into any React app
   focus trap - the surface behind stays interactive
 - Draggable title bar and a bottom-right resize grip, both via Pointer Events
   (pointer capture, not global listeners)
-- Viewport-clamped placement that survives a window resize
-- Escape closes the focused window only, and focus save/restore has a
-  tool-window opt-out (`focusOnOpen={false}`)
-- `resizable={false}` for a fixed-size window, `active` / `onActivate` to style
-  the front-most window, and `rootProps` plus a forwarded ref for the root
-  element
+- A resize grip that also works from the keyboard: arrow keys, Shift for bigger
+  steps
+- Viewport-clamped placement that survives a window resize, and a window larger
+  than its box shrinks to fit it
+- Escape closes the focused window only (`escapeCloses` also has `'inside'` and
+  `'always'`), and focus save/restore has a tool-window opt-out
+  (`focusOnOpen={false}`)
+- `resizable={false}` for a fixed-size window, `active` / `onActivate` /
+  `onDeactivate` to follow the window the user is working in, and `rootProps`
+  plus a forwarded ref for the root element
+- `classNames` to add your own class to each part of the window
 - Narrow-viewport sheet fallback: degrade to a near-full-screen sheet below a
   breakpoint
 - A `headerActions` slot for custom title-bar controls (pin, maximize, a menu)
@@ -127,34 +132,38 @@ PopAWindowProvider + usePopAWindow   (optional coordinator)   <- who is open
 | `onClose` | `() => void` | yes | - | Called by the close button and Escape. You decide what closing means. |
 | `children` | `ReactNode` | yes | - | The window body. |
 | `initialPosition` | `WindowPosition` | yes | - | Initial top/left, already clamped by the caller. |
-| `initialSize` | `WindowSize` | no | `{ width: 460, height: 540 }` | Initial size. |
+| `initialSize` | `WindowSize` | no | `{ width: 460, height: 540 }` | Initial size. A window larger than its viewport or container shrinks to fit on open and whenever that box changes, down to `minSize`, and does not grow back (see "Fitting the window to its box"). |
 | `position` | `WindowPosition` | no | - | Controlled top/left, mirroring `initialPosition`. When set, the prop is the source of truth for position; feed it back from `onGeometryChange`. |
-| `size` | `WindowSize` | no | - | Controlled width/height, mirroring `initialSize`. When set, the prop is the source of truth for size; feed it back from `onGeometryChange`. |
-| `minSize` | `WindowSize` | no | `{ width: 320, height: 240 }` | Resize floor. |
+| `size` | `WindowSize` | no | - | Controlled width/height, mirroring `initialSize`. When set, the prop is the source of truth for size; feed it back from `onGeometryChange`. Never altered by the package: when the box shrinks, `onGeometryChange` reports the size that would fit. |
+| `minSize` | `WindowSize` | no | `{ width: 320, height: 240 }` | Resize floor. Also the floor of the shrink-to-fit: a box smaller than it leaves the window overflowing the far edge. |
 | `maxSize` | `WindowSize` | no | `{ width: 920, height: 860 }` | Resize ceiling. |
 | `margin` | `number` | no | `12` | Edge margin the window is kept inside of. |
 | `focusOnOpen` | `boolean` | no | `true` | Move focus into the window on open, restore it on close. `false` for a tool window that must leave an underlying field focused. |
-| `escapeCloses` | `boolean \| 'always'` | no | `true` | `true`: Escape closes this window only when it is the focused one (see below). `'always'`: any unhandled Escape closes it. `false`: never. |
-| `resizable` | `boolean` | no | `true` | `false` renders no resize grip and keeps the size at `initialSize` (or the controlled `size`), unclamped. |
+| `escapeCloses` | `boolean \| 'always' \| 'inside'` | no | `true` | `true`: Escape closes this window when it is the focused one, or the last-activated one when the key lands outside every window (see below). `'inside'`: only when the key lands inside it. `'always'`: any unhandled Escape closes it. `false`: never. An Escape that ends an IME composition closes nothing. |
+| `resizable` | `boolean` | no | `true` | `false` renders no resize grip and keeps the exact size at `initialSize` (or the controlled `size`): it never shrinks to fit, so a fixed window wider than its box can still overflow. |
+| `keyboardResize` | `boolean` | no | `true` | The resize grip is a tab stop and the arrow keys resize it: 10px a press, 50px with Shift. `false` renders a pointer-only grip (see "Keyboard resize"). |
 | `active` | `boolean` | no | `false` | Adds the bare class `paw-window-active` to the root. No default style (see Theming). |
 | `onActivate` | `() => void` | no | - | Fires on every pointerdown or focus inside the window, not inside a child window portaled out of it. |
+| `onDeactivate` | `() => void` | no | - | Fires once when a pointerdown or focus lands outside the window after it was activated. Closing or unmounting does not fire it (see "Activation and deactivation"). |
 | `rootProps` | `PopAWindowRootProps` | no | - | Extra attributes and handlers for the root element (see "Root props and ref"). |
 | `ref` | `Ref<HTMLDivElement>` | no | - | Reaches the window root element. `PopAWindow` is a `forwardRef` component. |
 | `sheetFallback` | `boolean` | no | `true` | Degrade to a near-full-screen sheet below `sheetBreakpoint`. |
 | `sheetBreakpoint` | `number` | no | `640` | Viewport width below which the sheet kicks in. |
 | `onGeometryChange` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires live on every move/resize tick, on `setPosition`, and on each re-clamp, with the current geometry and its four corners. The controlled-feedback channel and a live readout; fires in controlled and uncontrolled mode. |
-| `onGeometryCommit` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires at each move/resize gesture end (and once on mount) with the committed geometry and its four corners. |
+| `onGeometryCommit` | `(geometry: WindowGeometry, corners: WindowCorners) => void` | no | - | Fires once on mount, and again when a move/resize gesture ends at a geometry different from the last settled one, with that geometry and its four corners. A click on the title bar that moves nothing does not fire it. |
 | `icon` | `ReactNode` | no | - | Leading icon in the title bar. |
 | `headerActions` | `ReactNode` | no | - | Custom controls rendered between the title and the close button. |
 | `closeIcon` | `ReactNode` | no | built-in inline X | Overrides the close glyph. |
 | `closeLabel` | `string` | no | `'Close'` | Close button title / aria-label. |
 | `resizeLabel` | `string` | no | `'Resize'` | Resize grip aria-label. |
-| `bodyClassName` | `string` | no | `'paw-window-body'` | Class on the body wrapper. A scroll-owning body passes a bare variant. |
+| `bodyClassName` | `string` | no | `'paw-window-body'` | Class on the body wrapper. It replaces the base class, so a scroll-owning body passes a bare variant. `classNames.body` is added on top of it. |
+| `classNames` | `PopAWindowClassNames` | no | - | Extra classes for the window's parts: `titleBar`, `icon`, `title`, `closeButton`, `body`, `resizeGrip`. Each one is added beside the part's `paw-*` class (see Theming). |
 | `animateIn` | `boolean` | no | `true` | Play the entrance animation on mount. |
 | `dimmed` | `boolean` | no | `false` | Dim the window as "in transit". |
 | `className` | `string` | no | - | Extra class on the window root. |
 | `style` | `React.CSSProperties` | no | - | Merged into the window's inline style, your values winning (e.g. a coordinator-fed `zIndex`). |
 | `stopContextMenuPropagation` | `boolean` | no | `false` | Stop a right-click from bubbling past the window root through the React tree (see below). |
+| `stopPointerPropagation` | `boolean` | no | `false` | Stop a press (`pointerdown`, `mousedown`, `click`, `dblclick`) from bubbling past the window root through the React tree (see below). |
 
 ## Non-modal by design
 
@@ -175,15 +184,25 @@ last one unmounts. An Escape closes a window like this:
 1. An Escape whose `defaultPrevented` is already true closes nothing. A combobox,
    a select, or your own field that handles Escape and calls `preventDefault`
    keeps the window open.
-2. The Escape belongs to one window, resolved in this order: the window that
+2. An Escape pressed while composing text with an IME closes nothing, in every
+   mode, `'always'` included. That covers the Escape that cancels a composition
+   and the key that ends one, which some browsers report only as `keyCode` 229.
+   The event is left alone, and the next plain Escape closes the window.
+3. The Escape belongs to one window, resolved in this order: the window that
    contains the event target (the deepest one, when a container layer nests a
-   window inside another), else the last-activated window, else the most
-   recently mounted one. Activation means a pointerdown or focus inside the
-   window, and the focus a window takes on open counts.
-3. With `escapeCloses={true}` (the default) a window closes only when it is that
-   resolved window. With `escapeCloses="always"` it closes on any unhandled
-   Escape, whichever window is focused. With `false` it never closes on Escape,
-   and an Escape inside it does not close the window behind it.
+   window inside another). When the key lands outside every window, only windows
+   with `escapeCloses={true}` are considered: the last-activated one, else the
+   most recently mounted one. A window with `false` or `'inside'` never takes an
+   outside Escape, so it cannot swallow one meant for another window.
+   Activation means a pointerdown or focus inside the window, and the focus a
+   window takes on open counts.
+4. With `escapeCloses={true}` (the default) a window closes only when it is that
+   resolved window. With `escapeCloses="inside"` it closes only when the key
+   lands inside it and it is the deepest window there: an Escape from the page,
+   from another window, or from a popover portaled out of it leaves it open.
+   With `escapeCloses="always"` it closes on any unhandled Escape, whichever
+   window is focused. With `false` it never closes on Escape, and an Escape
+   inside it does not close the window behind it.
 
 When at least one window closes, the event gets `preventDefault` and
 `stopPropagation` once, so the key does not also reach the page underneath.
@@ -191,6 +210,35 @@ When at least one window closes, the event gets `preventDefault` and
 A lone window behaves as before. With several windows open, `true` now closes
 only the focused one. `escapeCloses="always"` on each window restores the
 earlier behavior, where one Escape closed them all.
+
+### Activation and deactivation
+
+A window is active from the first pointerdown or focus inside it, and the focus
+it takes on open counts. `onActivate` fires on every such event, and `active`
+only styles (see Theming). `onDeactivate` is the other half: it fires once, when
+the active window sees a pointerdown or focus that lands outside its root.
+
+- It pairs with activation. It never fires before a window was activated (a
+  `focusOnOpen={false}` window nobody has touched stays silent), and never twice
+  in a row. Moving the pointer or focus around inside the window fires nothing.
+- Moving from window A to window B calls A's `onDeactivate`, then B's
+  `onActivate`.
+- A child window, nested or portaled out of the window, is outside it: entering
+  the child deactivates the parent.
+- Closing or unmounting a window does not fire it. Leaving a window is not
+  closing it.
+- Deactivation does not change the Escape fallback order: the last-activated
+  window still ranks first.
+
+Known limits:
+
+- A click inside a cross-origin iframe is not seen, so it does not deactivate.
+- A popover portaled out of the window (a select list, a date picker) counts as
+  leaving.
+- A window rendered inside a shadow root sees document-level event targets
+  retargeted to the shadow host, so a click inside the window counts as leaving.
+
+`usePopAWindowActivation` is unchanged and binds only `active` and `onActivate`.
 
 ## Root props and ref
 
@@ -216,10 +264,13 @@ Collision rules:
   merged with the package's internal one, so both receive the element.
 - `aria-labelledby` and `aria-describedby` pass through.
 - A handler you pass runs first and the package's own runs after it, so the
-  package's `stopPropagation` still takes effect. The only handler the package
-  attaches to the root is `onContextMenu` (with `stopContextMenuPropagation`).
-  The package's pointerdown and focus listeners for `onActivate` are native and
-  do not collide with `rootProps`.
+  package's `stopPropagation` still takes effect. The package attaches five
+  handlers to the root, and only when a flag asks for them: `onContextMenu` with
+  `stopContextMenuPropagation`, and `onPointerDown`, `onMouseDown`, `onClick`,
+  and `onDoubleClick` with `stopPointerPropagation`. With both flags off, your
+  handlers pass through as they are. The package's pointerdown and focus
+  listeners for `onActivate` and `onDeactivate` are native and do not collide
+  with `rootProps`.
 
 `PopAWindow` is a `forwardRef` component. Rendering it as JSX is unchanged;
 calling it as a plain function (`PopAWindow(props)`) no longer works.
@@ -453,12 +504,16 @@ A pure helper that derives a window's initial top/left from an anchor rectangle.
 
 ```ts
 computeAnchoredPosition(
-   anchor: DOMRect,
+   anchor: Pick<DOMRect, 'left' | 'top' | 'right' | 'width' | 'height'>,
    size:   WindowSize,
    bounds: Bounds,
    opts?:  { gap?: number; margin?: number },
 ): WindowPosition
 ```
+
+The anchor is any object with those five numbers: a `DOMRect` from
+`getBoundingClientRect()` fits, and so does a plain object you build for a
+point or a stored rectangle.
 
 It opens the window beside the anchor on the side with room, flips to the other
 side when the preferred one is cramped, centers a degenerate anchor (a zero-size
@@ -520,8 +575,15 @@ reads its value from the prop, not from internal state, so the consumer becomes
 the source of truth and must feed the value back: wire `onGeometryChange` (which
 fires live on every move/resize tick) into the state the prop reads from, or a
 drag moves nothing. Position and size are controlled independently - control
-one, the other, or both. The internal state stays live underneath a controlled
-axis, so dropping the prop resumes from the last value.
+one, the other, or both. The internal state follows a controlled axis, so
+dropping the prop resumes from the last controlled value.
+
+Releasing an axis keeps it where the prop last put it. It does not jump back to
+the `initialPosition` or `initialSize`, nor to a size the user dragged to before
+control began. Putting back a size from before a maximize is the consumer's job:
+set the saved geometry through the prop first, then release it. A consumer that
+writes `size={maximized ? big : undefined}` leaves the window at `big` when
+`maximized` turns false.
 
 `onGeometryChange(geometry, corners)` fires in both modes. In controlled mode it
 is the feedback channel; in either mode it is a live readout of the window's
@@ -625,6 +687,66 @@ const { topLeft, topRight, bottomLeft, bottomRight } = cornersOf({
 `WindowCorners` is `{ topLeft, topRight, bottomLeft, bottomRight }`, each a
 `WindowCorner` of `{ x, y }`.
 
+## Fitting the window to its box
+
+A window larger than its box (the viewport, or the container stage) shrinks to
+fit it.
+
+- **On open.** An uncontrolled `initialSize` is fitted to the box minus the
+  margin on each side before the first paint, so the mount `onGeometryCommit`
+  already reports the fitted size. If the size shrank, `initialPosition` is
+  clamped against the new size. If it fit, the position is left as given.
+- **On resize.** When the viewport or the container resizes, the size is fitted
+  first, then the position is clamped against the fitted size. The window slides
+  to the margin before it loses size.
+- **`minSize` is the floor.** A box smaller than `minSize` plus the margins
+  leaves the window at `minSize`, overflowing the far edge. Lower `minSize` to
+  allow a smaller window. A size already below `minSize` is left as it is.
+- **No growing back.** A shrunk window keeps its size when the box grows again,
+  as a clamped position does. The user resizes it back.
+- **No fit in sheet mode.** The sheet does not use the size, so it is kept. The
+  window is fitted when it leaves the sheet.
+- **No fit against an unmeasured box.** A container reporting 0 x 0 (hidden, not
+  laid out yet) is not a limit, so an axis with no extent is not fitted.
+- **A controlled `size` is never altered.** On a re-clamp `onGeometryChange`
+  reports the size that would fit, as it already reports a clamped position, and
+  nothing is reported at mount in viewport mode. A consumer that feeds geometry
+  back shrinks through its own state.
+- **`resizable={false}` keeps its exact size.** It does not shrink, so a fixed
+  window wider than the box can still overflow, close button included.
+- **Toggling `resizable` from `false` to `true`** fits the window at the next
+  resize, not at once.
+- **Timing.** A re-clamp runs in an effect after the render, so a wide window
+  can paint one frame at its old size before it shrinks.
+
+A shrink is not a commit: `onGeometryCommit` reports the new size at the end of
+the next gesture, even a plain click on the title bar, because the geometry
+differs from the last one it reported.
+
+## Keyboard resize
+
+On by default. The resize grip is a tab stop: it gets `tabIndex={0}`, keeps
+`role="separator"`, and reports `aria-valuenow` (the width), `aria-valuemin`,
+`aria-valuemax`, and `aria-valuetext` (`460 x 540`). A visible focus ring shows
+in `--paw-accent` for keyboard focus.
+
+- Arrow keys resize by 10px, or 50px with Shift. Right and Down grow, Left and
+  Up shrink. The top-left corner stays fixed.
+- The size stays within `minSize`, `maxSize`, and the box, the same as a drag.
+- A handled key gets `preventDefault` and `stopPropagation`, so the page's arrow
+  shortcuts do not also fire. A press with Ctrl, Alt, or Meta is ignored.
+- A held key is one gesture: `onGeometryChange` fires on each step, and
+  `onGeometryCommit` fires once when the key is released or the grip loses
+  focus. A press at a limit commits nothing. Releasing one arrow while another
+  is still held ends the hold, so a diagonal hold can commit twice.
+- With a controlled `size`, a key press reports through `onGeometryChange` and
+  changes nothing itself.
+
+Because the grip is now focusable, a mouse press on it focuses the grip instead
+of the window root. `keyboardResize={false}` renders the grip as before: no tab
+stop and no value attributes. There is no grip, and no keyboard resize, in sheet
+mode or with `resizable={false}`.
+
 ## Theming
 
 Import the one stylesheet (`import 'react-pop-a-window/styles.css'`). Every knob
@@ -660,6 +782,34 @@ with any rule, for example a ring through the shadow token:
    --paw-shadow: 0 0 0 2px var(--paw-accent), 0 18px 48px rgba(0, 0, 0, 0.34);
 }
 ```
+
+### Styling the parts (`classNames`)
+
+`classNames` adds your own class to a part of the window, beside the part's
+`paw-*` class, so the built-in look stays and your rule layers on it.
+
+| Key | Part | Built-in class |
+| --- | --- | --- |
+| `titleBar` | The drag handle row | `paw-window-titlebar` |
+| `icon` | The icon wrapper (rendered only when `icon` is set) | `paw-window-icon` |
+| `title` | The title text | `paw-window-title` |
+| `closeButton` | The close button | `paw-window-close` |
+| `body` | The body wrapper | `paw-window-body`, or your `bodyClassName` |
+| `resizeGrip` | The resize grip (not rendered in sheet mode or when not resizable) | `paw-window-resize` |
+
+`className` stays the root's class; there is no `root` key. `bodyClassName`
+replaces the base body class, and `classNames.body` is added to whatever it
+resolves to, so the two combine.
+
+```tsx
+<PopAWindow
+   className="notes-window"
+   classNames={{ titleBar: 'notes-titlebar', closeButton: 'notes-close', resizeGrip: 'notes-grip' }}
+   /* ... */
+/>
+```
+
+The `PopAWindowClassNames` type is exported.
 
 ### Dark mode
 
@@ -712,6 +862,21 @@ consumer that portals over its own right-click surface sets
 `stopContextMenuPropagation` to keep a document context menu from firing on top
 of the window.
 
+## `stopPointerPropagation`
+
+Off by default, and built like the context-menu flag. A pointerdown, mousedown,
+click, or double-click inside a portaled window bubbles up the **React** tree to
+the component the window is rendered from, so a card that opens a window can
+react to a click on the window. With `stopPointerPropagation` the root stops
+those four events. `pointermove`, `pointerup`, and wheel still pass, so a drag
+that starts in your host and crosses the window can finish. The close button, a
+title-bar drag, `onActivate`, and `onDeactivate` work as before. Handlers in
+`rootProps` run first.
+
+Limit: React's stop also stops the native event at the portal container, so a
+bubble-phase `document` listener, such as an outside-click helper, no longer
+sees these events. Capture-phase handlers still run.
+
 ## The engine (`useDraggableWindow`)
 
 For a consumer building fully custom window chrome, the shell's underlying engine
@@ -727,9 +892,9 @@ import {
 
 `useDraggableWindow` is the pure Pointer-Events drag/resize hook `PopAWindow` is
 built on: it takes `{ initialPosition, initialSize, position?, size?,
-onGeometryChange?, minSize, maxSize, disabled, margin, getBounds? }` and returns
-`{ position, size, setPosition, titleBarProps, resizeHandleProps,
-isInteracting }`. It carries the same controlled capability as the shell:
+onGeometryChange?, minSize, maxSize, disabled, margin, getBounds?,
+boundsVersion?, shrinkToBounds? }` and returns `{ position, size, setPosition,
+titleBarProps, resizeHandleProps, resizeKeyProps, isInteracting }`. It carries the same controlled capability as the shell:
 `position` / `size` take control of an axis and `onGeometryChange` is the live
 feedback channel. `clampWindowPosition` and `clampWindowSize` are the pure clamp
 helpers, exported so you can compute placement or clamp geometry outside the
@@ -742,6 +907,25 @@ each axis, and `clampWindowSize` caps the far edge at `origin + extent - margin`
 The built-in viewport and container readers report a zero origin, which gives the
 earlier results. A custom `getBounds` may report a nonzero origin. It must keep a
 stable reference, so define it outside the component or memoize it.
+
+Three additions to know:
+
+- `shrinkToBounds` (default `true`) lets a re-clamp shrink a window larger than
+  the bounds, down to `minSize`, as described in "Fitting the window to its
+  box". With `false` only the position is re-clamped. The shell passes its
+  `resizable` value.
+- `boundsVersion` re-clamps the window against the current bounds whenever it
+  changes, and once at mount when it is set. Omit it for viewport use, where a
+  window resize drives the re-clamp.
+- `resizeKeyProps` holds `onKeyDown`, `onKeyUp`, and `onBlur` for keyboard
+  resize. Spread it on the grip next to `resizeHandleProps`, and give the grip a
+  `tabIndex`. It is separate so a custom handle that is already focusable does
+  not change behavior. Keys with a target other than the handle itself are
+  ignored, and so are all keys while `disabled`.
+
+The engine does not fit `initialSize` when it mounts: it uses the size as given.
+The shell does that fit before it passes the size in, so a direct engine
+consumer meets the fit at the first re-clamp instead.
 
 ## License
 

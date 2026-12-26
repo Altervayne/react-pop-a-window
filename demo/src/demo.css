@@ -352,3 +352,49 @@ body {
    font-size: 0.6875rem;
    color: var(--demo-muted);
 }
+
+/* ---- 1.2 scenarios ---- */
+
+.demo-caption {
+   display: block;
+   margin-top: 10px;
+   font-size: 0.75rem;
+   line-height: 1.4;
+   color: var(--demo-muted);
+}
+
+.demo-caption .demo-input { margin-top: 6px; }
+
+/* A card that owns a window through the React tree; the hit count is the press count. */
+.demo-hit-card {
+   padding: 18px 12px;
+   font-size: 0.8125rem;
+   font-weight: 600;
+   text-align: center;
+   border: 1px dashed var(--demo-muted);
+   border-radius: 10px;
+   cursor: pointer;
+}
+
+/* classNames skin: the doubled selector outranks the package's single-class rules whatever the load order. */
+.paw-window .demo-skin-bar {
+   background: #1f2937;
+   border-bottom-color: var(--demo-accent);
+}
+
+.paw-window .demo-skin-title {
+   color: #fff;
+   letter-spacing: 0.04em;
+   text-transform: uppercase;
+}
+
+.paw-window .demo-skin-close {
+   color: #fff;
+   background: var(--demo-accent);
+   border-radius: 50%;
+}
+
+.paw-window .demo-skin-grip {
+   width: 24px;
+   height: 24px;
+}
